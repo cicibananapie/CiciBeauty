@@ -160,11 +160,20 @@ void AccountEntryWidget::setAccount(const QString& avatarUrl, const QString& dis
 
 void AccountEntryWidget::clearAccount() {
     setExpanded(false, false);
-    displayName_ = tr("Sign in");
+    const auto* login = app_->loginLogic();
+    if (login->state() == LoginInfo::InitialState) {
+        displayName_ = tr("Restoring sign-in...");
+    } else if (login->state() == LoginInfo::Logining) {
+        displayName_ = tr("Signing in...");
+    } else if (login->state() == LoginInfo::LoginFailed) {
+        displayName_ = tr("Sign-in failed");
+    } else {
+        displayName_ = tr("Sign in");
+    }
     avatar_->clear();
     avatar_->setFallbackText(displayName_);
     nameLabel_->setText(displayName_);
-    setCursor(Qt::PointingHandCursor);
+    setCursor(login->canLogin() ? Qt::PointingHandCursor : Qt::ArrowCursor);
     updateSubscriptionStatus();
 }
 
@@ -177,7 +186,13 @@ void AccountEntryWidget::updateSubscriptionStatus() {
     const auto* login = app_->loginLogic();
     const auto* subscription = app_->subscriptionController();
     if (!login->hasUsableSession()) {
-        text = tr("Sign in to Cici Beauty");
+        if (login->state() == LoginInfo::InitialState || login->state() == LoginInfo::Logining) {
+            text = QString();
+        } else if (login->canLogin()) {
+            text = tr("Sign in to Cici Beauty");
+        } else {
+            text = tr("Login service unavailable.");
+        }
     } else if (subscription->uid() == login->uid()) {
         const SubscriptionType type = subscription->subscriptionType();
         if (type == Temporary) {
@@ -222,7 +237,7 @@ void AccountEntryWidget::leaveEvent(QEvent* event) {
 void AccountEntryWidget::mouseReleaseEvent(QMouseEvent* event) {
     QWidget::mouseReleaseEvent(event);
     if (event->button() == Qt::LeftButton
-        && !app_->loginLogic()->hasUsableSession()
+        && app_->loginLogic()->canLogin()
         && rect().contains(event->pos())) {
         emit loginRequested();
     }

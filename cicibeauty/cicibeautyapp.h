@@ -121,7 +121,8 @@ private:
     void addToolMenuItem();
     bool ensureSourceListCiciStatusAttached();
     void autoLogin();
-    void showLoginWindowIfNeeded();
+    void showLoginWindow();
+    void promptLoginOnStartupIfNeeded();
     void activateObsMainWindow();
     void checkUpdate();
     CiciBeautyFilterInstance *createFilterInstance(obs_source_t *source);
@@ -176,4 +177,5 @@ private:
 
     bool globalStarted_ = false;
     bool toolMenuAdded_ = false;
+    bool startupLoginPromptAllowed_ = true;
 };

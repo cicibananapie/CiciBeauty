@@ -75,6 +75,22 @@ See LICENSES/GPL-2.0-or-later.txt for the full license text.
         <source>Sign in to Cici Beauty</source>
         <translation>Sign in to Cici Beauty</translation>
     </message>
+    <message>
+        <source>Restoring sign-in...</source>
+        <translation>Restoring sign-in...</translation>
+    </message>
+    <message>
+        <source>Signing in...</source>
+        <translation>Signing in...</translation>
+    </message>
+    <message>
+        <source>Sign-in failed</source>
+        <translation>Sign-in failed</translation>
+    </message>
+    <message>
+        <source>Login service unavailable.</source>
+        <translation>Login service unavailable.</translation>
+    </message>
 </context>
 <context>
     <name>BasicLensEffectsController</name>

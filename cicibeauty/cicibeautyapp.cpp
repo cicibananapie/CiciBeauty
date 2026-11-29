@@ -983,6 +983,7 @@ void CiciBeautyApp::stopLumaSession() {
 }
 
 void CiciBeautyApp::onLumaClosed() {
+    startupLoginPromptAllowed_ = false;
     LumaClient* client;
     {
         std::lock_guard lock(lumaMutex_);
@@ -1156,6 +1157,10 @@ void CiciBeautyApp::ensureLoginLogic() {
         return;
     }
     loginLogic_ = std::make_unique<LoginLogic>(this, nullptr);
+    QObject::connect(loginLogic_.get(), &LoginLogic::loginReady, this,
+                     [this](LoginReadySource, const std::u8string&) {
+        startupLoginPromptAllowed_ = false;
+    });
     QObject::connect(loginLogic_.get(), &LoginLogic::interactiveLoginReady, this,
                      &CiciBeautyApp::activateObsMainWindow);
 }
@@ -1188,7 +1193,7 @@ void CiciBeautyApp::createSettingWidget() {
     QObject::connect(settingWidget_,
                      &SettingController::loginRequested,
                      this,
-                     &CiciBeautyApp::showLoginWindowIfNeeded,
+                     &CiciBeautyApp::showLoginWindow,
                      Qt::UniqueConnection);
     settingWidget_->createUI();
     dockContainer_->layout()->addWidget(settingWidget_);
@@ -1220,22 +1225,29 @@ void CiciBeautyApp::autoLogin() {
     loginLogic_->autoLogin();
 }
 
-void CiciBeautyApp::showLoginWindowIfNeeded() {
+void CiciBeautyApp::showLoginWindow() {
     assert(loginLogic_ != nullptr);
-    if (loginLogic_->hasUsableSession()) {
+    if (!loginLogic_->canLogin()) {
         return;
     }
 
     auto* mainWin = reinterpret_cast<QMainWindow*>(obs_frontend_get_main_window());
     if (mainWin == nullptr) {
-        LogWarn << "CiciBeautyApp2::showLoginWindowIfNeeded: OBS main window is null" << logEnd;
+        LogWarn << "CiciBeautyApp2::showLoginWindow: OBS main window is null" << logEnd;
         return;
     }
 
     if (loginWidget_ == nullptr) {
         loginWidget_ = new LoginWidget(this, LoginUiSurface::Modal, nullptr);
     }
+    startupLoginPromptAllowed_ = false;
     loginWidget_->showAsModal(mainWin);
+}
+
+void CiciBeautyApp::promptLoginOnStartupIfNeeded() {
+    if (startupLoginPromptAllowed_) {
+        showLoginWindow();
+    }
 }
 
 void CiciBeautyApp::activateObsMainWindow() {
@@ -1278,7 +1290,11 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
         addToolMenuItem();
         ensureContextBarEntryAttached();
         ensureSourceListCiciStatusAttached();
-        showLoginWindowIfNeeded();
+        QObject::connect(loginLogic_.get(), &LoginLogic::manualLoginRequired,
+                         this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
+        QObject::connect(loginLogic_.get(), &LoginLogic::loginFailed,
+                         this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
+        promptLoginOnStartupIfNeeded();
         checkUpdate();
     } else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
         for (const auto& instance : filters_) {

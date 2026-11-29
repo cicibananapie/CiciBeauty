@@ -22,26 +22,28 @@ enum class LoginFailureReason {
     ServiceUnavailable
 };
 
-// Shared state names preserve the existing LoginLogic API on both sides.
-struct LoginStates {
+struct LoginInfo {
     enum State {
         InitialState,
+        ManualLoginRequired,
         Logining,
         LocalLogined,
         Logined,
         LoginFailed
     };
-};
 
-struct LoginInfo {
-    LoginStates::State state = LoginStates::InitialState;
+    State state = InitialState;
     std::u8string uid;
     std::u8string email;
     std::u8string nickname;
     std::u8string avatarUrl;
 
+    bool allowsManualLogin() const {
+        return state == ManualLoginRequired || state == LoginFailed;
+    }
+
     bool hasUsableSession() const {
-        return state == LoginStates::LocalLogined || state == LoginStates::Logined;
+        return state == LocalLogined || state == Logined;
     }
 };
 
@@ -84,7 +86,7 @@ inline nlohmann::json loginInfoJson(const LoginInfo& info) {
 
 inline bool readLoginInfo(const nlohmann::json& body, LoginInfo& info) {
     if (!body.is_object() || !body.contains("state") || !body["state"].is_number_unsigned() ||
-        body["state"].get<uint64_t>() > LoginStates::LoginFailed) {
+        body["state"].get<uint64_t>() > LoginInfo::LoginFailed) {
         return false;
     }
     for (const char* key : {"uid", "email", "nickname", "avatarUrl"}) {
@@ -92,7 +94,7 @@ inline bool readLoginInfo(const nlohmann::json& body, LoginInfo& info) {
             return false;
         }
     }
-    info = {static_cast<LoginStates::State>(body["state"].get<unsigned>()), to_u8(body["uid"].get<std::string>()),
+    info = {static_cast<LoginInfo::State>(body["state"].get<unsigned>()), to_u8(body["uid"].get<std::string>()),
             to_u8(body["email"].get<std::string>()), to_u8(body["nickname"].get<std::string>()),
             to_u8(body["avatarUrl"].get<std::string>())};
     return true;

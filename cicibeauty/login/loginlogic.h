@@ -11,9 +11,12 @@
 // Qt interface with a local snapshot. ciciluma owns the login state machine.
 class GlobalModel;
 
-class LoginLogic : public QObject, public LoginStates {
+class LoginLogic : public QObject {
     Q_OBJECT
 public:
+    using State = LoginInfo::State;
+    using enum LoginInfo::State;
+
   explicit LoginLogic(GlobalModel* app, QObject* parent);
   ~LoginLogic() override;
 
@@ -27,6 +30,7 @@ public:
   State state() const {
       return info_.state;
   }
+  bool canLogin() const;
   bool hasUsableSession() const {
       return info_.hasUsableSession();
   }
@@ -44,6 +48,7 @@ public:
   }
 
 signals:
+  void manualLoginRequired();
   void loginReady(LoginReadySource source, const std::u8string& uid);
   void interactiveLoginReady();
   void logouted();

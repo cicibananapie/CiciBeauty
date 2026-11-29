@@ -399,6 +399,8 @@ void SettingController::createUI() {
     accessOverlay_->setGeometry(this->rect());
     accessOverlay_->hide();
 
+    QObject::connect(app_->loginLogic(), &LoginLogic::manualLoginRequired,
+                     this, &SettingController::refreshAccountWidgets);
     QObject::connect(app_->loginLogic(), &LoginLogic::loginReady, this, [this](LoginReadySource, const std::u8string&) {
         onLoginSuccess();
     });
@@ -423,6 +425,7 @@ void SettingController::createUI() {
         reloadFavoriteViews();
     });
     QObject::connect(app_->settingConfig(), &ISettingConfig::invalidated, this, [this]() {
+        refreshAccountWidgets();
         updateSettingTabsEnabled(false);
     });
     connectObsSignals();

@@ -158,6 +158,7 @@ void LoginWidget::createUI() {
 }
 
 void LoginWidget::showAsModal(QWidget* parent) {
+    loginBtn_->setEnabled(app_->loginLogic()->canLogin());
 	this->setWindowFlags(Qt::Dialog
                          | Qt::WindowTitleHint
                          | Qt::WindowSystemMenuHint
@@ -185,7 +186,7 @@ void LoginWidget::showAsModal(QWidget* parent) {
 }
 
 void LoginWidget::login() {
-    if (app_->loginLogic()->state() == LoginLogic::Logining) {
+    if (!app_->loginLogic()->canLogin()) {
         return;
     }
 
@@ -213,7 +214,7 @@ void LoginWidget::onLoginFailed(LoginFailureReason reason, const std::u8string& 
     } else {
         statusLabel_->setText(tr("Sign-in failed. Please try again."));
     }
-    loginBtn_->setEnabled(true);
+    loginBtn_->setEnabled(app_->loginLogic()->canLogin());
     loginBtn_->setText(tr("Sign in with Google"));
 }
 

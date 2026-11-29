@@ -27,6 +27,7 @@ void LoginLogic::bindLumaSession() {
     if (!client) {
         return;
     }
+    info_ = LoginInfo{};
     client->addListener(
         this,
         [this](const JsonMessage& message) {
@@ -36,7 +37,8 @@ void LoginLogic::bindLumaSession() {
                 emit interactiveLoginReady();
                 return;
             }
-            if (method != "login.ready" && method != "login.loggedOut" && method != "login.failed") {
+            if (method != "login.ready" && method != "login.loggedOut" && method != "login.failed" &&
+                method != "login.manualloginrequired") {
                 return;
             }
 
@@ -57,9 +59,14 @@ void LoginLogic::bindLumaSession() {
                 LogWarn << "invalid login info in notification: " << method << logEnd;
                 return;
             }
+            if (method == "login.manualloginrequired" && info.state != ManualLoginRequired) {
+                return;
+            }
             info_ = std::move(info);
             if (method == "login.ready") {
                 emit loginReady(static_cast<LoginReadySource>(body["source"].get<unsigned>()), info_.uid);
+            } else if (method == "login.manualloginrequired") {
+                emit manualLoginRequired();
             } else if (method == "login.loggedOut") {
                 emit logouted();
             } else if (method == "login.failed") {
@@ -82,8 +89,13 @@ LoginLogic::~LoginLogic() {
 void LoginLogic::autoLogin() {
     post("login.autoLogin");
 }
+bool LoginLogic::canLogin() const {
+    auto client = app_->luma();
+    return info_.allowsManualLogin() && client && client->connectionId() != 0;
+}
+
 void LoginLogic::login() {
-    if (state() == Logining || hasUsableSession()) {
+    if (!canLogin()) {
         return;
     }
     if (post("login.start")) {
