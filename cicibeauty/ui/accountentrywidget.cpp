@@ -144,7 +144,6 @@ AccountEntryWidget::AccountEntryWidget(GlobalModel* app, QWidget* parent)
 
 void AccountEntryWidget::setAccount(const QString& avatarUrl, const QString& displayName) {
     assert(app_->loginLogic()->hasUsableSession());
-    assert(!app_->subscriptionController()->uid().empty());
 
     displayName_ = displayName.trimmed();
     if (displayName_.isEmpty()) {

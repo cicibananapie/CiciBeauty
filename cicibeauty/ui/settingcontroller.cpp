@@ -481,7 +481,7 @@ void SettingController::updateAccessOverlayGeometry(bool allowAccountAccess) {
     QRegion overlayRegion(accessOverlay_->rect());
     overlayRegion -= QRegion(accountAccessRect.intersected(accessOverlay_->rect()));
     if (app_->loginLogic()->hasUsableSession()) {
-        const QRect restoreAccessRect(restoreDefaultsBtn_->mapTo(accessOverlay_, QPoint(0, 0)),
+        const QRect restoreAccessRect(restoreDefaultsBtn_->mapTo(this, QPoint(0, 0)) - accessOverlay_->pos(),
                                       restoreDefaultsBtn_->size());
         overlayRegion -= QRegion(restoreAccessRect.intersected(accessOverlay_->rect()));
     }
