@@ -249,7 +249,7 @@ void ImportExportController::onImportBtnClicked() {
     constexpr auto action = ConfigTransferUiAction::ImportClick;
     const std::u8string attemptId = reportConfigTransferUiAction(app_, action);
     const auto startedAt = std::chrono::steady_clock::now();
-    auto finish = [app_ = app_, action, attemptId, startedAt](ConfigTransferResult result,
+    auto finish = [app_ = app_, attemptId, startedAt](ConfigTransferResult result,
                       ConfigTransferFailureReason failureReason) {
         const auto durationMs = static_cast<uint64_t>(
             std::chrono::duration_cast<std::chrono::milliseconds>(

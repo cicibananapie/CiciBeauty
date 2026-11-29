@@ -129,8 +129,9 @@ inline bool readSubscriptionStatus(const nlohmann::json& body, SubscriptionStatu
             return false;
         }
         const auto milliseconds = body[key].get<int64_t>();
-        const auto maximum =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::duration::max()).count();
+        const auto maximum = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 (std::chrono::system_clock::duration::max)())
+                                 .count();
         if (milliseconds < 0 || milliseconds > maximum) {
             return false;
         }
