@@ -33,7 +33,6 @@ LoginWidget::~LoginWidget() {
 }
 
 void LoginWidget::createUI() {
-    auto s = app_->loginLogic()->state();
     const bool settingsOverlay =
         surface_ == LoginUiSurface::SettingsOverlay;
 
@@ -41,6 +40,7 @@ void LoginWidget::createUI() {
         onLoginSuccess();
     });
     QObject::connect(app_->loginLogic(), &LoginLogic::loginFailed, this, &LoginWidget::onLoginFailed);
+    QObject::connect(app_->loginLogic(), &LoginLogic::stateChanged, this, &LoginWidget::updateLoginUi);
     setWindowTitle(tr("Cici Beauty"));
     applyCiciWindowIcon(this);
     setObjectName(QStringLiteral("ciciLoginRoot"));
@@ -115,14 +115,6 @@ void LoginWidget::createUI() {
     googleBtn->setIcon(icon);
     googleBtn->setIconSize(QSize(18, 18));
     
-    if (s != LoginLogic::Logining) {
-        googleBtn->setText(tr("Sign in with Google"));
-    }
-    else {
-        googleBtn->setEnabled(false);
-        googleBtn->setText(tr("Signing in..."));
-    }
-        
     // QSS specific to the Google button.
     googleBtn->setStyleSheet(
         "QPushButton {"
@@ -155,10 +147,30 @@ void LoginWidget::createUI() {
     
     loginBtn_ = googleBtn;
     QObject::connect(loginBtn_, &QPushButton::clicked, this, &LoginWidget::login);
+    updateLoginUi();
+}
+
+void LoginWidget::updateLoginUi() {
+    const auto* login = app_->loginLogic();
+    if (login->hasUsableSession()) {
+        return;
+    }
+    loginBtn_->setEnabled(login->canLogin());
+    loginBtn_->setText(login->state() == LoginLogic::Logining
+        ? tr("Signing in...") : tr("Sign in with Google"));
+    if (login->state() == LoginLogic::InitialState) {
+        statusLabel_->setText(tr("Restoring sign-in..."));
+    } else if (login->state() == LoginLogic::Logining) {
+        statusLabel_->setText(tr("Waiting for sign-in in your browser..."));
+    } else if (login->canLogin()) {
+        statusLabel_->setText(tr("Complete sign-in in your browser."));
+    } else {
+        statusLabel_->setText(tr("Login service unavailable."));
+    }
 }
 
 void LoginWidget::showAsModal(QWidget* parent) {
-    loginBtn_->setEnabled(app_->loginLogic()->canLogin());
+    updateLoginUi();
 	this->setWindowFlags(Qt::Dialog
                          | Qt::WindowTitleHint
                          | Qt::WindowSystemMenuHint
@@ -191,9 +203,6 @@ void LoginWidget::login() {
     }
 
     reportLoginUiAction(app_, surface_, LoginUiAction::SignInClick);
-    statusLabel_->setText(tr("Waiting for sign-in in your browser..."));
-    loginBtn_->setText(tr("Signing in..."));
-    loginBtn_->setEnabled(false);
     app_->loginLogic()->login();
 }
 

@@ -11,6 +11,7 @@
 #include <obs.h>
 
 #include <QComboBox>
+#include <QApplication>
 #include <QEvent>
 #include <QMouseEvent>
 #include <QListWidget>
@@ -399,7 +400,7 @@ void SettingController::createUI() {
     accessOverlay_->setGeometry(this->rect());
     accessOverlay_->hide();
 
-    QObject::connect(app_->loginLogic(), &LoginLogic::manualLoginRequired,
+    QObject::connect(app_->loginLogic(), &LoginLogic::stateChanged,
                      this, &SettingController::refreshAccountWidgets);
     QObject::connect(app_->loginLogic(), &LoginLogic::loginReady, this, [this](LoginReadySource, const std::u8string&) {
         onLoginSuccess();
@@ -426,7 +427,7 @@ void SettingController::createUI() {
     });
     QObject::connect(app_->settingConfig(), &ISettingConfig::invalidated, this, [this]() {
         refreshAccountWidgets();
-        updateSettingTabsEnabled(false);
+        updateSettingControlsEnabled();
     });
     connectObsSignals();
     refreshSourceCombo();
@@ -438,11 +439,21 @@ void SettingController::createUI() {
 }
 
 void SettingController::updateAccessOverlay() {
+    QWidget* focused = QApplication::focusWidget();
+    const bool moveFocusToOverlay = focused != nullptr && isAncestorOf(focused)
+        && focused != accountEntry_ && !accountEntry_->isAncestorOf(focused)
+        && focused != restoreDefaultsBtn_
+        && focused != accessOverlay_ && !accessOverlay_->isAncestorOf(focused);
+    updateSettingControlsEnabled();
+
     if (!app_->loginLogic()->hasUsableSession()) {
         updateAccessOverlayGeometry(true);
         accessOverlay_->showLoginMask();
         accessOverlay_->show();
         accessOverlay_->raise();
+        if (moveFocusToOverlay) {
+            accessOverlay_->setFocus(Qt::OtherFocusReason);
+        }
         return;
     }
 
@@ -452,6 +463,9 @@ void SettingController::updateAccessOverlay() {
         accessOverlay_->showSubscription();
         accessOverlay_->show();
         accessOverlay_->raise();
+        if (moveFocusToOverlay) {
+            accessOverlay_->setFocus(Qt::OtherFocusReason);
+        }
         return;
     }
 
@@ -632,7 +646,7 @@ void SettingController::loadSettingConfig(const std::u8string& sourceUuid) {
         ? model->sourceUuid()
         : std::u8string();
     const bool modelReady = model != nullptr && modelSourceUuid == sourceUuid && app_->settingConfig()->isReady();
-    updateSettingTabsEnabled(hasFilter && modelReady);
+    updateSettingControlsEnabled();
 
     if (sourceUuid.empty() || !hasFilter || settingsReplacementPending_) {
         return;
@@ -908,7 +922,7 @@ void SettingController::refreshSourceCombo() {
     }
 
     sourceCombo_->setCurrentIndex(selected);
-    sourceCombo_->setEnabled(sourceCombo_->count() > 0 && !settingsReplacementPending_);
+    sourceCombo_->setEnabled(sourceCombo_->count() > 0 && !settingsReplacementPending_ && hasSettingsAccess());
     LogInfo << "[SourceSelection] combo refreshed previousUuid=" << previous
             << ", index=" << sourceCombo_->currentIndex()
             << ", name=" << sourceCombo_->currentText()
@@ -946,7 +960,7 @@ void SettingController::refreshApplyFilterButton() {
 
     applyFilterBtn_->setText(applied ? tr("Remove Cici") : tr("Apply Cici"));
     applyFilterBtn_->setMinimumSize(applyFilterBtn_->sizeHint());
-    applyFilterBtn_->setEnabled(!settingsReplacementPending_);
+    applyFilterBtn_->setEnabled(!settingsReplacementPending_ && hasSettingsAccess());
 }
 
 bool SettingController::isSettingTabEnabled(int row) const {
@@ -958,9 +972,22 @@ bool SettingController::isSettingTabEnabled(int row) const {
     return item != nullptr && item->flags().testFlag(Qt::ItemIsEnabled);
 }
 
-void SettingController::updateSettingTabsEnabled(bool hasFilter) {
-    hasFilter = hasFilter && !settingsReplacementPending_;
+bool SettingController::hasSettingsAccess() const {
+    const SubscriptionType type = app_->subscriptionController()->subscriptionType();
+    return app_->loginLogic()->hasUsableSession() && type != NotSubscribed && type != Expired;
+}
+
+void SettingController::updateSettingControlsEnabled() {
+    const auto* model = app_->filterModel();
+    const bool hasFilter = !selectedCiciFilterUuid().empty() && model != nullptr
+        && model->sourceUuid() == selectedSourceUuid() && app_->settingConfig()->isReady()
+        && !settingsReplacementPending_;
+    const bool hasAccess = hasSettingsAccess();
     restoreDefaultsBtn_->setEnabled(hasFilter && app_->loginLogic()->hasUsableSession());
+    sourceCombo_->setEnabled(sourceCombo_->count() > 0 && !settingsReplacementPending_ && hasAccess);
+    refreshApplyFilterButton();
+    feedbackBtn_->setEnabled(hasAccess);
+    tabBar_->setEnabled(hasAccess);
     QSignalBlocker blocker(tabBar_);
     for (int row = 0; row < tabBar_->count(); ++row) {
         auto* item = tabBar_->item(row);
@@ -982,7 +1009,7 @@ void SettingController::updateSettingTabsEnabled(bool hasFilter) {
         item->setFlags(flags);
     }
 
-    stackedWidget_->setEnabled(hasFilter);
+    stackedWidget_->setEnabled(hasFilter && hasAccess);
 }
 
 void SettingController::syncSelectedFilterModel() {
@@ -1018,10 +1045,8 @@ void SettingController::onApplyFilterClicked() {
 
 void SettingController::setSettingsReplacementPending(bool pending) {
     settingsReplacementPending_ = pending;
-    sourceCombo_->setEnabled(sourceCombo_->count() > 0 && !pending);
-    refreshApplyFilterButton();
     if (pending) {
-        updateSettingTabsEnabled(false);
+        updateSettingControlsEnabled();
     } else {
         loadSettingConfig(selectedSourceUuid());
     }

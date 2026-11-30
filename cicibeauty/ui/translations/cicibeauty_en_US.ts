@@ -1052,6 +1052,10 @@ Qt: %4</translation>
 <context>
     <name>LoginWidget</name>
     <message>
+        <source>Restoring sign-in...</source>
+        <translation>Restoring sign-in...</translation>
+    </message>
+    <message>
         <location filename="../loginwidget.cpp" line="33"/>
         <source>Cici Beauty</source>
         <translation>Cici Beauty</translation>

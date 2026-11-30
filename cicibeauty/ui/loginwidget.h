@@ -28,6 +28,7 @@ public:
     
 private:
     void createUI();
+    void updateLoginUi();
     
 private slots:
     void login();

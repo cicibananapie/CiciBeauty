@@ -383,3 +383,5 @@ ctest --test-dir build -C Debug --output-on-failure
 Public tests cover the foundation library, IPC, translations, OBS bindings, and
 plugin UI. Some tests require a local OBS installation; use
 `CICI_OBS_RUNTIME_DIR` to specify its runtime library directory.
+
+OBS end-to-end regression runs must also include the [login regression checklist](tests/login/README.md), including logout and sign-in again, mocked authentication failures, and luma recovery.

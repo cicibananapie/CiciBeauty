@@ -48,6 +48,7 @@ public:
   }
 
 signals:
+  void stateChanged();
   void manualLoginRequired();
   void loginReady(LoginReadySource source, const std::u8string& uid);
   void interactiveLoginReady();
@@ -55,6 +56,7 @@ signals:
   void loginFailed(LoginFailureReason reason, const std::u8string& errorMessage);
 
 private:
+  void switchState(LoginInfo info);
   bool post(std::string_view method);
   GlobalModel* app_;
   LoginInfo info_;

@@ -11,6 +11,7 @@
 SettingAccessOverlay::SettingAccessOverlay(GlobalModel* app, QWidget* parent)
     : QWidget(parent) {
     setObjectName(QStringLiteral("settingAccessOverlay"));
+    setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_StyledBackground, true);
     setStyleSheet(QStringLiteral(
         "QWidget#settingAccessOverlay {"

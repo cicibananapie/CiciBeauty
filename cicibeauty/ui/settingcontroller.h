@@ -88,7 +88,8 @@ private:
     void refreshApplyFilterButton();
     void setSettingsReplacementPending(bool pending);
     bool isSettingTabEnabled(int row) const;
-    void updateSettingTabsEnabled(bool hasFilter);
+    bool hasSettingsAccess() const;
+    void updateSettingControlsEnabled();
     std::u8string selectedSourceUuid() const;
     std::u8string selectedCiciFilterUuid() const;
     void loadSettingConfig(const std::u8string& sourceUuid);

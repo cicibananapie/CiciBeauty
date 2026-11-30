@@ -22,12 +22,20 @@ bool LoginLogic::post(std::string_view method) {
 LoginLogic::LoginLogic(GlobalModel* app, QObject* parent) : QObject(parent), app_(app) {
 }
 
+void LoginLogic::switchState(LoginInfo info) {
+    const auto previousState = info_.state;
+    info_ = std::move(info);
+    if (info_.state != previousState) {
+        emit stateChanged();
+    }
+}
+
 void LoginLogic::bindLumaSession() {
     auto client = app_->luma();
     if (!client) {
         return;
     }
-    info_ = LoginInfo{};
+    switchState(LoginInfo{});
     client->addListener(
         this,
         [this](const JsonMessage& message) {
@@ -62,7 +70,7 @@ void LoginLogic::bindLumaSession() {
             if (method == "login.manualloginrequired" && info.state != ManualLoginRequired) {
                 return;
             }
-            info_ = std::move(info);
+            switchState(std::move(info));
             if (method == "login.ready") {
                 emit loginReady(static_cast<LoginReadySource>(body["source"].get<unsigned>()), info_.uid);
             } else if (method == "login.manualloginrequired") {
@@ -75,7 +83,7 @@ void LoginLogic::bindLumaSession() {
             }
         },
         [this]() {
-            info_ = LoginInfo{LoginFailed};
+            switchState(LoginInfo{LoginFailed});
             emit loginFailed(LoginFailureReason::ServiceUnavailable, u8"Login service unavailable");
         });
 }
@@ -99,9 +107,9 @@ void LoginLogic::login() {
         return;
     }
     if (post("login.start")) {
-        info_.state = Logining;
+        switchState(LoginInfo{Logining});
     } else {
-        info_ = LoginInfo{LoginFailed};
+        switchState(LoginInfo{LoginFailed});
         emit loginFailed(LoginFailureReason::ServiceUnavailable, u8"Login service unavailable");
     }
 }
