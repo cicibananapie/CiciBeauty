@@ -506,7 +506,7 @@ bool allocateFrameStorage(PreparedFrame& output, video_format format,
         }
         const uint32_t lineSize = layout.rowBytes[plane] + padding;
         if (lineSize < layout.rowBytes[plane] ||
-            totalSize > std::numeric_limits<size_t>::max() -
+            totalSize > (std::numeric_limits<size_t>::max)() -
                             static_cast<size_t>(lineSize) *
                                 layout.heights[plane]) {
             return false;
@@ -555,7 +555,7 @@ std::vector<uint8_t> makeFallbackBgra(uint32_t width, uint32_t height)
         }
     }
 
-    const uint32_t markerSize = std::min({96U, width / 4, height / 4});
+    const uint32_t markerSize = (std::min)({96U, width / 4, height / 4});
     for (uint32_t y = 0; y < markerSize; ++y) {
         for (uint32_t x = 0; x < markerSize; ++x) {
             setPixel(bgra, width, x, y, 235, 50, 50);
@@ -568,8 +568,8 @@ std::vector<uint8_t> makeFallbackBgra(uint32_t width, uint32_t height)
 
     const int centerX = static_cast<int>(width / 2);
     const int centerY = static_cast<int>(height / 2);
-    const double radiusX = std::max(1.0, width * 145.0 / 1280.0);
-    const double radiusY = std::max(1.0, height * 205.0 / 720.0);
+    const double radiusX = (std::max)(1.0, width * 145.0 / 1280.0);
+    const double radiusY = (std::max)(1.0, height * 205.0 / 720.0);
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
             const double dx = (static_cast<int>(x) - centerX) / radiusX;
@@ -736,7 +736,7 @@ void fillV210(PreparedFrame& output, const std::vector<uint8_t>& bgra,
             std::array<uint16_t, 3> u{};
             std::array<uint16_t, 3> v{};
             for (uint32_t pixel = 0; pixel < 6; ++pixel) {
-                const uint32_t x = std::min(column + pixel, width - 1);
+                const uint32_t x = (std::min)(column + pixel, width - 1);
                 const size_t sourceIndex =
                     (static_cast<size_t>(row) * width + x) * 4;
                 uint16_t pixelU = 0;
@@ -1181,7 +1181,7 @@ void outputFrames(FormatTestSource* source)
     const std::string environmentBlankFramePath =
         environmentValue(kBlankFramePathEnvironment);
     std::string previousControlText;
-    uint64_t appliedSettingsRevision = std::numeric_limits<uint64_t>::max();
+    uint64_t appliedSettingsRevision = (std::numeric_limits<uint64_t>::max)();
     SourceConfiguration activeConfiguration;
     PreparedFrame preparedFrame;
     BgraClipReader clip;
@@ -1313,7 +1313,7 @@ void outputFrames(FormatTestSource* source)
         }
 
         const uint64_t frameDuration =
-            1'000'000'000ULL / std::max(1U, activeConfiguration.fps);
+            1'000'000'000ULL / (std::max)(1U, activeConfiguration.fps);
         nextTimestamp += frameDuration;
         os_sleepto_ns(nextTimestamp);
     }

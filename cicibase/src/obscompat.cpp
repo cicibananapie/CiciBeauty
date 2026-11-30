@@ -36,7 +36,7 @@ bool parseNumber(std::u8string_view text, size_t& pos, uint32_t& value) {
     uint64_t parsed = 0;
     while (pos < text.size() && isDigit(text[pos])) {
         parsed = parsed * 10 + static_cast<uint32_t>(text[pos] - u8'0');
-        if (parsed > std::numeric_limits<uint32_t>::max()) {
+        if (parsed > (std::numeric_limits<uint32_t>::max)()) {
             return false;
         }
         ++pos;

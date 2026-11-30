@@ -1118,7 +1118,7 @@ void CiciBeautyApp::restoreLumaFilters() {
             restored = obs_source_filter_get_index(source, replacement) >= 0;
             if (restored) {
                 const auto lastIndex = obs_source_filter_count(source) - 1;
-                obs_source_filter_set_index(source, replacement, std::min(size_t(index), lastIndex));
+                obs_source_filter_set_index(source, replacement, (std::min)(size_t(index), lastIndex));
             }
         }
         LogInfo << "Restore luma filter source_uuid=" << sourceUuid << " old_filter_uuid=" << filterUuid

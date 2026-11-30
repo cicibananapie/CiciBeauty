@@ -109,7 +109,7 @@ bool EffectCatalog::applySnapshot(const nlohmann::json& body) {
     for (const auto& item : *items) {
         if (!item.is_object() || !item.contains("id") || !item["id"].is_number_unsigned() ||
             item["id"].get<uint64_t>() == 0 || !item.contains("hv") || !item["hv"].is_number_unsigned() ||
-            item["hv"].get<uint64_t>() > std::numeric_limits<uint32_t>::max() || !item.contains("package")) {
+            item["hv"].get<uint64_t>() > (std::numeric_limits<uint32_t>::max)() || !item.contains("package")) {
             return false;
         }
         EffectInfo effect;

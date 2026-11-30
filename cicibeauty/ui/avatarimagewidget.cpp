@@ -39,7 +39,7 @@ AvatarImageWidget::AvatarImageWidget(GlobalModel* app, QWidget* parent)
 }
 
 void AvatarImageWidget::setDiameter(int diameter) {
-    diameter_ = std::max(1, diameter);
+    diameter_ = (std::max)(1, diameter);
     setFixedSize(diameter_, diameter_);
     update();
 }
@@ -114,7 +114,7 @@ void AvatarImageWidget::paintEvent(QPaintEvent* event) {
 
     QFont f = painter.font();
     f.setBold(true);
-    f.setPixelSize(std::max(12, diameter_ / 2));
+    f.setPixelSize((std::max)(12, diameter_ / 2));
     painter.setFont(f);
     painter.setPen(QColor(232, 237, 245));
     painter.drawText(avatarRect, Qt::AlignCenter, firstDisplayChar(fallbackText_));

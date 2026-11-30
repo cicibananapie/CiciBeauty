@@ -196,9 +196,9 @@ void LegZoneEditorWidget::setZones(const std::vector<OriginalZoneInfo>& zones) {
     
     int maxId = -1;
     for (const auto& zone: zones_) {
-        maxId = std::max(maxId, zone.id);
+        maxId = (std::max)(maxId, zone.id);
     }
-    idBase_ = std::max(idBase_, maxId + 1);
+    idBase_ = (std::max)(idBase_, maxId + 1);
     if (selectedZoneId_ != -1) {
         const auto it = std::find_if(zones_.begin(), zones_.end(), [this](const auto& zone) {
             return zone.id == selectedZoneId_;

@@ -81,7 +81,7 @@ float sliderValueToIntensity(int value) {
 }
 
 int clampManualLegSlider(int value) {
-    return std::max(kManualLegSliderMin, std::min(kManualLegSliderMax, value));
+    return (std::max)(kManualLegSliderMin, (std::min)(kManualLegSliderMax, value));
 }
 
 std::vector<LegZoneEditorWidget::OriginalZoneInfo> defaultManualLegZones() {
@@ -247,7 +247,7 @@ void ManualLengthenLegController::json2Me(const nlohmann::json& j) {
         editorZone.bottom = zone.bottom;
         zones.push_back(zone);
         editorZones.push_back(editorZone);
-        nextId = std::max(nextId, zone.id + 1);
+        nextId = (std::max)(nextId, zone.id + 1);
     };
     
     for (const auto& item: j["zones"]) {
@@ -536,12 +536,12 @@ float ManualLengthenLegController::previewHeightDeltaForZone(const ZoneState& zo
     
     const float intensity = sliderValueToIntensity(slider);
     if (slider < kManualLegSliderNeutral) {
-        const float amplitude = std::min(kManualLegAmplitude,
+        const float amplitude = (std::min)(kManualLegAmplitude,
                                          longLegDistance * kManualShortLegMaxAmplitudeRatio);
         return -intensity * amplitude;
     }
     else if (slider > kManualLegSliderNeutral) {
-        return std::min(intensity * kManualLegAmplitude, longLegDistance);
+        return (std::min)(intensity * kManualLegAmplitude, longLegDistance);
     }
     else {
         return 0.0f;
@@ -627,8 +627,8 @@ void ManualLengthenLegController::updatePreview() {
     
     const float a = contentTop;
     const float b = contentBottom - 1.0f;
-    previewMinOffset_ = std::min(a, b);
-    previewMaxOffset_ = std::max(a, b);
+    previewMinOffset_ = (std::min)(a, b);
+    previewMaxOffset_ = (std::max)(a, b);
     previewOffset_ = clampManualLegFloat(previewOffset_, previewMinOffset_, previewMaxOffset_);
     syncPreviewOffsetToMRE();
 
