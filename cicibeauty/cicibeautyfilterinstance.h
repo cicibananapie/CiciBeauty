@@ -15,7 +15,7 @@
 #include "obsinfo.h"
 
 class CiciBeautyApp;
-class VideoClient;
+class GpuVideoClient;
 typedef struct obs_source obs_source_t;
 struct obs_source_frame;
 
@@ -41,7 +41,7 @@ private:
     void onHVModeChanged(ObsInfo::HVMode mode) override; // IObsEventCallback
     void onCanvasTransformChanged(const ObsInfo::CanvasTransform& transform) override;
 
-    obs_source_frame* onFilterVideo(obs_source_frame* frame);
+    void onVideoRender();
     void onFilterRemove();
     void onFilterAdd(obs_source_t* source);
 
@@ -60,7 +60,8 @@ private:
     std::atomic_bool working_ = false;
 
     std::unique_ptr<ObsInfo> obsInfo_;
-    std::unique_ptr<VideoClient> video_;
+    obs_source_t* filterSource_ = nullptr; // OBS owns this source for our callback lifetime.
+    std::unique_ptr<GpuVideoClient> video_;
     std::atomic<uint32_t> canvasTransform_{0};
 
     std::atomic_bool cameraOpenReported_ = false;

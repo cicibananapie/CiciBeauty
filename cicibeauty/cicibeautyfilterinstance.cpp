@@ -12,7 +12,7 @@
 
 #include "cicibeautyapp.h"
 #include "lumaclient.h"
-#include "videoclient.h"
+#include "gpuvideoclient.h"
 #include "protocol/settings.h"
 #include "log.h"
 #include "nlohmann/json.hpp"
@@ -56,7 +56,8 @@ CiciBeautyFilterInstance::CiciBeautyFilterInstance(CiciBeautyApp* app, obs_sourc
 
     obsInfo_ = std::make_unique<ObsInfo>();
     obsInfo_->registerObserver(this);
-    video_ = std::make_unique<VideoClient>();
+    filterSource_ = filterSource;
+    video_ = std::make_unique<GpuVideoClient>();
 
     LogInfo << "CiciBeautyFilterInstance created filter_uuid=" << filterUuid_ << logEnd;
 }
@@ -67,27 +68,25 @@ CiciBeautyFilterInstance::~CiciBeautyFilterInstance() {
     LogInfo << "CiciBeautyFilterInstance destroyed filter_uuid=" << filterUuid_ << logEnd;
 }
 
-obs_source_frame* CiciBeautyFilterInstance::onFilterVideo(obs_source_frame* frame) {
-    obsInfo_->setFrameSize(frame->width, frame->height);
-    if (!cameraOpenReported_.exchange(true)) {
-        const std::u8string sourceUuid = this->sourceUuid();
-        CiciReport::reportEvent(app_, KEVT_APP_CAMERA_OPEN_SUCCESS,
-                                nlohmann::json::object({
-                                    {"source_uuid", to_char(sourceUuid)},
-                                    {"source_type", to_char(obsSourceTypeByUuid(sourceUuid))},
-                                    {"width", frame->width},
-                                    {"height", frame->height},
-                                }));
-    }
-    {
-        auto client = app_->luma();
-        if (!client || !client->connectionId() || !working_.load()) {
-            return frame;
+void CiciBeautyFilterInstance::onVideoRender() {
+    auto* target = obs_filter_get_target(filterSource_);
+    const uint32_t w = target ? obs_source_get_base_width(target) : 0;
+    const uint32_t h = target ? obs_source_get_base_height(target) : 0;
+    if (w && h) {
+        obsInfo_->setFrameSize(w, h);
+        if (!cameraOpenReported_.exchange(true)) {
+            const auto id = sourceUuid();
+            CiciReport::reportEvent(app_, KEVT_APP_CAMERA_OPEN_SUCCESS, nlohmann::json::object({
+                {"source_uuid", to_char(id)}, {"source_type", to_char(obsSourceTypeByUuid(id))},
+                {"width", w}, {"height", h}}));
         }
     }
-    video_->process(*frame, canvasTransform_.load(std::memory_order_relaxed));
-
-    return frame;
+    auto client = app_->luma();
+    if (!client || !client->connectionId() || !working_.load()) {
+        obs_source_skip_video_filter(filterSource_);
+        return;
+    }
+    video_->render(filterSource_, canvasTransform_.load(std::memory_order_relaxed));
 }
 
 void CiciBeautyFilterInstance::onFilterRemove() {
@@ -108,10 +107,21 @@ void CiciBeautyFilterInstance::onFilterAdd(obs_source_t* source) {
     // Binding can notify onHVModeChanged(), which reads the source UUID under the same lock.
     obsInfo_->bindSource(source);
     const auto videoChannel = video_->start();
+    if (videoChannel.empty()) {
+        working_.store(false);
+        LogError << "Failed to start instance video channel" << logEnd;
+        return;
+    }
+    nlohmann::json fields = {{"sourceType", to_json(obsSourceType(source))},
+                             {"videoChannel", to_json(videoChannel)}};
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
+    fields["adapterLuid"] = video_->adapterLuid();
+#else
+#error "Unsupported platform"
+#endif
     if (auto client = app_->luma()) {
-        working_.store(client->postMsg(cici::protocol::instanceMessage("instance.create", parentUuid,
-                                                                      {{"sourceType", to_json(obsSourceType(source))},
-                                                                       {"videoChannel", to_json(videoChannel)}})));
+        working_.store(client->postMsg(cici::protocol::instanceMessage("instance.create", parentUuid, fields)));
     }
     onHVModeChanged(obsInfo_->hvMode());
     onCanvasTransformChanged(obsInfo_->canvasTransform());

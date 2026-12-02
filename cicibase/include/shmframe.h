@@ -5,6 +5,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -20,6 +21,7 @@ public:
     enum class Result {
         Success,
         WouldBlock,
+        TimedOut,
         Closed,
         InvalidOperation,
         Error
@@ -48,6 +50,7 @@ public:
     Result commitWrite(uint32_t bytes);
     Result cancelWrite();
     Result acquireRead(bool wait = false);     // A held read must be explicitly released.
+    Result acquireReadUntil(std::chrono::steady_clock::time_point deadline);
     std::span<const uint8_t> readView() const; // View of the held read; empty without acquireRead().
     Result releaseRead();
 
@@ -73,6 +76,8 @@ private:
     int fd_ = -1;
 #elif CICI_OS_WINDOWS
     HANDLE mapping_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
     Semaphore readable_;
     Semaphore writable_;

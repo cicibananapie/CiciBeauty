@@ -90,7 +90,7 @@ struct obs_source_info ciciFilterInfo2 = {
     .deactivate = CiciBeautyApp::onDeactive,
     .show = CiciBeautyApp::onShow,
     .hide = CiciBeautyApp::onHide,
-    .filter_video = CiciBeautyApp::onFilterVideo,
+    .video_render = CiciBeautyApp::onVideoRender,
     .mouse_click = CiciBeautyApp::onMouseClick,
     .mouse_move = CiciBeautyApp::onMouseMove,
     .mouse_wheel = CiciBeautyApp::onMouseWheel,
@@ -690,10 +690,8 @@ void CiciBeautyApp::onHide(void *data) {
     (void)data;
 }
 
-obs_source_frame* CiciBeautyApp::onFilterVideo(void* data, obs_source_frame* frame) {
-    //logObsCallbackThread("CiciBeautyApp2::onFilterVideo");
-    auto* instance = reinterpret_cast<CiciBeautyFilterInstance*>(data);
-    return instance->onFilterVideo(frame);
+void CiciBeautyApp::onVideoRender(void* data, gs_effect_t*) {
+    static_cast<CiciBeautyFilterInstance*>(data)->onVideoRender();
 }
 
 obs_properties_t* CiciBeautyApp::onFilterProperties(void* data) {
@@ -1261,7 +1259,8 @@ void CiciBeautyApp::activateObsMainWindow() {
     mainWin->raise();
     mainWin->activateWindow();
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     HWND hwnd = reinterpret_cast<HWND>(mainWin->winId());
     if (hwnd != nullptr) {
         if (IsIconic(hwnd)) {
@@ -1269,6 +1268,8 @@ void CiciBeautyApp::activateObsMainWindow() {
         }
         SetForegroundWindow(hwnd);
     }
+#else
+#error "Unsupported platform"
 #endif
 }
 

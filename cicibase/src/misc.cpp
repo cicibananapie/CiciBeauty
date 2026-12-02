@@ -39,6 +39,9 @@
 
 #if CICI_OS_MACOS
 extern char** environ;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
 
 // Get the current dynamic library (.dylib) path.
@@ -174,7 +177,23 @@ static void* init() {
 	return &i;
 }
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+bool clearReadonlyAttribute(const std::filesystem::path&) {
+    return true;
+}
+
+bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to) {
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    if (ec) {
+        LogError << "rename failed, from:" << from.u8string() << " to:" << to.u8string()
+                 << " error:" << ec.message() << logEnd;
+        return false;
+    }
+
+    return true;
+}
+#elif CICI_OS_WINDOWS
 bool clearReadonlyAttribute(const std::filesystem::path& path) {
     DWORD attrs = GetFileAttributesW(path.wstring().c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
@@ -216,21 +235,7 @@ bool replaceFileAtomically(const std::filesystem::path& from, const std::filesys
     return true;
 }
 #else
-bool clearReadonlyAttribute(const std::filesystem::path&) {
-    return true;
-}
-
-bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to) {
-    std::error_code ec;
-    std::filesystem::rename(from, to, ec);
-    if (ec) {
-        LogError << "rename failed, from:" << from.u8string() << " to:" << to.u8string()
-                 << " error:" << ec.message() << logEnd;
-        return false;
-    }
-
-    return true;
-}
+#error "Unsupported platform"
 #endif
 
 bool removeEntry(const std::filesystem::path& entry, bool* isDir = nullptr) {
@@ -314,6 +319,9 @@ const std::filesystem::path& FileSystemOp::resourcesPath() {
         auto directory = binPath();
 #if CICI_OS_MACOS
         directory = directory.parent_path();
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
         return directory / u8"Resources";
     }();
@@ -651,44 +659,7 @@ bool FileSystemOp::appendFileAtomically(const std::filesystem::path& file, const
         !createDirectories(parentDir)) {
         return false;
     }
-#if CICI_OS_WINDOWS
-    HANDLE handle = CreateFileW(file.c_str(), GENERIC_WRITE,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (handle == INVALID_HANDLE_VALUE) {
-        LogError << "open file for append failed:" << file.u8string() << " error:" << GetLastError() << logEnd;
-        return false;
-    }
-
-    OVERLAPPED lockOffset{};
-    if (!LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK, 0, MAXDWORD, MAXDWORD, &lockOffset)) {
-        const DWORD error = GetLastError();
-        CloseHandle(handle);
-        LogError << "lock file for append failed:" << file.u8string() << " error:" << error << logEnd;
-        return false;
-    }
-
-    DWORD written = 0;
-    bool success = content.size() <= MAXDWORD;
-    DWORD error = success ? ERROR_SUCCESS : ERROR_FILE_TOO_LARGE;
-    LARGE_INTEGER distance{};
-    if (success && !SetFilePointerEx(handle, distance, nullptr, FILE_END)) {
-        success = false;
-        error = GetLastError();
-    } else if (success && !WriteFile(handle, content.data(), static_cast<DWORD>(content.size()), &written, nullptr)) {
-        success = false;
-        error = GetLastError();
-    } else if (success && written != content.size()) {
-        success = false;
-        error = ERROR_WRITE_FAULT;
-    }
-    UnlockFileEx(handle, 0, MAXDWORD, MAXDWORD, &lockOffset);
-    CloseHandle(handle);
-    if (!success) {
-        LogError << "append file failed:" << file.u8string() << " error:" << error << logEnd;
-    }
-    return success;
-#else
+#if CICI_OS_MACOS
     const int fd = open(file.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd == -1) {
         LogError << "open file for append failed:" << file.u8string() << " error:" << errno << logEnd;
@@ -729,6 +700,45 @@ bool FileSystemOp::appendFileAtomically(const std::filesystem::path& file, const
         LogError << "append file failed:" << file.u8string() << " error:" << error << logEnd;
     }
     return success;
+#elif CICI_OS_WINDOWS
+    HANDLE handle = CreateFileW(file.c_str(), GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        LogError << "open file for append failed:" << file.u8string() << " error:" << GetLastError() << logEnd;
+        return false;
+    }
+
+    OVERLAPPED lockOffset{};
+    if (!LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK, 0, MAXDWORD, MAXDWORD, &lockOffset)) {
+        const DWORD error = GetLastError();
+        CloseHandle(handle);
+        LogError << "lock file for append failed:" << file.u8string() << " error:" << error << logEnd;
+        return false;
+    }
+
+    DWORD written = 0;
+    bool success = content.size() <= MAXDWORD;
+    DWORD error = success ? ERROR_SUCCESS : ERROR_FILE_TOO_LARGE;
+    LARGE_INTEGER distance{};
+    if (success && !SetFilePointerEx(handle, distance, nullptr, FILE_END)) {
+        success = false;
+        error = GetLastError();
+    } else if (success && !WriteFile(handle, content.data(), static_cast<DWORD>(content.size()), &written, nullptr)) {
+        success = false;
+        error = GetLastError();
+    } else if (success && written != content.size()) {
+        success = false;
+        error = ERROR_WRITE_FAULT;
+    }
+    UnlockFileEx(handle, 0, MAXDWORD, MAXDWORD, &lockOffset);
+    CloseHandle(handle);
+    if (!success) {
+        LogError << "append file failed:" << file.u8string() << " error:" << error << logEnd;
+    }
+    return success;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -883,6 +893,8 @@ int launchProcess(const std::filesystem::path& executable,
     }
     CloseHandle(process.hProcess);
     return error;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -900,7 +912,8 @@ int ProcessThreadOp::launchAndWait(const std::filesystem::path& executable,
     return launchProcess(executable, arguments, childPid, workingDirectory, true);
 }
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 std::wstring utf8ToWide(const std::u8string& s) {
     if (s.empty()) {
         return L"";
@@ -929,4 +942,6 @@ std::u8string wideToUtf8(const std::wstring& ws) {
     s.pop_back();
     return std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size());
 }
+#else
+#error "Unsupported platform"
 #endif

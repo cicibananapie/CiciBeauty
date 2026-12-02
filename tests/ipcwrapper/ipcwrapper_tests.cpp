@@ -59,6 +59,8 @@ void pumpMainThreadTasks() {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -143,6 +145,8 @@ public:
         , mutexName_(u8"Local\\cici_ipcwrapper_test_mutex" + uniqueSuffix(label))
         , readEventName_(u8"Local\\cici_ipcwrapper_test_read" + uniqueSuffix(label))
         , writeEventName_(u8"Local\\cici_ipcwrapper_test_write" + uniqueSuffix(label))
+#else
+#error "Unsupported platform"
 #endif
         , server_(shmemName_, mutexName_, readEventName_, writeEventName_, true)
         , client_(shmemName_, mutexName_, readEventName_, writeEventName_, false) {}
@@ -323,6 +327,8 @@ void testEventWaitFor() {
     const std::u8string name = u8"/tmp/cici_ipcwrapper_test_event" + suffix;
 #elif CICI_OS_WINDOWS
     const std::u8string name = u8"Local\\cici_ipcwrapper_test_event" + suffix;
+#else
+#error "Unsupported platform"
 #endif
     AutoEvent waiter(name);
     AutoEvent signaler(name);
@@ -557,6 +563,8 @@ void testMutexLockFor() {
     const std::u8string name = u8"/cim" + suffix;
 #elif CICI_OS_WINDOWS
     const std::u8string name = u8"Local\\cici_ipcwrapper_test_mutex" + suffix;
+#else
+#error "Unsupported platform"
 #endif
     Mutex owner(name);
     Mutex contender(name);

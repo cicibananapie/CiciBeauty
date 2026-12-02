@@ -7,8 +7,8 @@ set(TargetName "cicibeauty")
 set(main_FILES
         lumaclient.h
         lumaclient.cpp
-        videoclient.h
-        videoclient.cpp
+        gpuvideoclient.h
+        gpuvideoclient.cpp
         obsinfo.h
         obsinfo.cpp
         obsutility.h

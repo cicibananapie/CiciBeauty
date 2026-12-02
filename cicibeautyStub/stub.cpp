@@ -198,12 +198,18 @@ extern "C" {
         auto p = FileSystemOp::bundlePath();
 #if CICI_OS_MACOS
         p = p.parent_path();
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
         initCiciLogConfig(ciciDefaultLogLevel(), u8"cicibeautystub.log");
 		LogInfo << "CiciBeauty Filter load begin!" << logEnd;
 	#if CICI_OS_MACOS
 		const char* dyldLibraryPath = getenv("DYLD_LIBRARY_PATH");
 		LogInfo << "DYLD_LIBRARY_PATH=" << (dyldLibraryPath != nullptr ? dyldLibraryPath : "") << logEnd;
+	#elif CICI_OS_WINDOWS
+	#else
+	#error "Unsupported platform"
 	#endif
         if (!checkSupportedOBSVersion()) {
             return false;

@@ -83,7 +83,7 @@ public:
     static void onDeactive(void* data);
     static void onShow(void* data);
     static void onHide(void* data);
-    static obs_source_frame* onFilterVideo(void* data, obs_source_frame* frame);
+    static void onVideoRender(void* data, struct gs_effect* effect);
     static obs_properties_t* onFilterProperties(void* data);
     static void onFilterUpdate(void* data, obs_data_t* settings);
     static void onMouseClick(void* data,

@@ -33,6 +33,8 @@ struct SimpleIPC::RemoteMonitorState : std::enable_shared_from_this<RemoteMonito
 #elif CICI_OS_WINDOWS
     HANDLE hProcess_ = nullptr;
     HANDLE hWaitHandle_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 };
 
@@ -75,8 +77,10 @@ std::u8string ipcObjectSuffix(const char8_t* unique) {
         hash >>= 4;
     }
     return result;
-#else
+#elif CICI_OS_WINDOWS
     return std::u8string(value);
+#else
+#error "Unsupported platform"
 #endif
 }
 

@@ -7,15 +7,21 @@
 #include <stdint.h>
 #include <time.h>
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 #include <Windows.h>
+#else
+#error "Unsupported platform"
 #endif
 
 class HPTimer {
 public:
     HPTimer() {
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
         QueryPerformanceFrequency(&freq_);
+#else
+#error "Unsupported platform"
 #endif
     }
     

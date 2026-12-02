@@ -19,11 +19,17 @@
 #elif CICI_OS_WINDOWS
 #include <Windows.h>
 #include <shellapi.h>
+#else
+#error "Unsupported platform"
 #endif
 
 int main(int argc, char** argv) {
     std::vector<std::u8string> commandLine;
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+    for (int i = 0; i < argc; ++i) {
+        commandLine.push_back(to_u8(argv[i]));
+    }
+#elif CICI_OS_WINDOWS
     // main() uses the system ANSI code page; inspect the native UTF-16 command
     // line so this test also works on machines whose code page is not UTF-8.
     int wideCount = 0;
@@ -36,9 +42,7 @@ int main(int argc, char** argv) {
     }
     LocalFree(wideArguments);
 #else
-    for (int i = 0; i < argc; ++i) {
-        commandLine.push_back(to_u8(argv[i]));
-    }
+#error "Unsupported platform"
 #endif
     if (commandLine.size() >= 3 && (commandLine[1] == u8"--record" || commandLine[1] == u8"--delayed-record")) {
         const bool delayed = commandLine[1] == u8"--delayed-record";
@@ -91,6 +95,9 @@ int main(int argc, char** argv) {
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     passed = passed && kill(pid, 0) == -1 && errno == ESRCH;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
     const int missing = ProcessThreadOp::launchDetached(temporary / "missing executable", {}, pid);
     passed = passed && missing != 0 && pid == 0;
@@ -108,6 +115,9 @@ int main(int argc, char** argv) {
         std::filesystem::equivalent(std::filesystem::path(to_u8(received.value("cwd", ""))), temporary);
 #if CICI_OS_MACOS
     passed = passed && kill(pid, 0) == -1 && errno == ESRCH;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
     const int missingWaited = ProcessThreadOp::launchAndWait(temporary / "missing executable", {}, pid);
     passed = passed && missingWaited != 0 && pid == 0;

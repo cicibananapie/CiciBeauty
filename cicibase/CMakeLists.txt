@@ -48,7 +48,7 @@ set(base_FILES
 if(CICI_OS_MACOS)
     list(APPEND base_FILES macos/cicilocale.mm)
 elseif(CICI_OS_WINDOWS)
-    list(APPEND base_FILES windows/cicilocale.cpp)
+    list(APPEND base_FILES windows/cicilocale.cpp include/dxgiutils.h windows/dxgiutils.cpp)
 endif()
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${base_FILES})
 
@@ -79,7 +79,7 @@ foreach(target IN LISTS base_TARGETS)
             XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
         )
     elseif(CICI_OS_WINDOWS)
-        target_link_libraries(${target} PRIVATE shell32 ole32 user32)
+        target_link_libraries(${target} PRIVATE shell32 ole32 user32 dxgi)
     endif()
 endforeach()
 

@@ -19,11 +19,21 @@ namespace cici::protocol {
 // Mutations carry the cached uid so queued work cannot change another account.
 //
 // Instances and configurations share the parent video source UUID as instanceId.
-// Instance posts: create {instanceId, videoChannel, sourceType?}, destroy {instanceId},
+// Instance posts: create {instanceId, videoChannel, sourceType?, adapterLuid?}, destroy {instanceId},
+// Windows GPU builds require adapterLuid: the OBS D3D11 adapter LUID as an unsigned 64-bit integer.
 // setMode {instanceId, mode: 1(horizontal)/2(vertical)}, retryPackage {instanceId, effectId}.
 // Instance calls: queryParamValues {instanceId, paths, defaultOnly?} -> {values};
 // canActivateEffect {instanceId, effectId} -> {allowed, disablePatch}.
 // disablePatch contains add operations to disable conflicts; the query does not mutate settings.
+
+inline bool readAdapterLuid(const nlohmann::json& body, uint64_t& luid) {
+    const auto it = body.find("adapterLuid");
+    if (it == body.end() || !it->is_number_unsigned()) {
+        return false;
+    }
+    luid = it->get<uint64_t>();
+    return true;
+}
 
 // OBS filter UUIDs remain local to the plugin and are not sent to luma.
 inline bool readSettingsKey(const nlohmann::json& body, const char* field, std::u8string& id) {

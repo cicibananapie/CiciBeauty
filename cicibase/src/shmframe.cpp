@@ -3,6 +3,8 @@
 // See LICENSES/MIT.txt for the full license text.
 
 #include "shmframe.h"
+#include <algorithm>
+#include <thread>
 
 #include <climits>
 #include <cstring>
@@ -16,6 +18,9 @@
 #include <cerrno>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
 
 namespace {
@@ -32,6 +37,8 @@ uint64_t load(const uint64_t* value) {
 #elif CICI_OS_WINDOWS
     return static_cast<uint64_t>(
         InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(const_cast<uint64_t*>(value)), 0, 0));
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -41,6 +48,8 @@ uint64_t exchange(uint64_t* value, uint64_t next) {
 #elif CICI_OS_WINDOWS
     return static_cast<uint64_t>(
         InterlockedExchange64(reinterpret_cast<volatile LONG64*>(value), static_cast<LONG64>(next)));
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -49,6 +58,8 @@ void store(uint64_t* value, uint64_t next) {
     __atomic_store_n(value, next, __ATOMIC_RELEASE);
 #elif CICI_OS_WINDOWS
     exchange(value, next);
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -70,6 +81,8 @@ std::u8string objectName(const std::u8string& name) {
     return u8"/" + name;
 #elif CICI_OS_WINDOWS
     return u8"Local\\" + name;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -142,6 +155,8 @@ bool SHMFrame::create(const std::u8string& name, uint32_t count, uint32_t bytes)
     }
     creator_ = true;
     header_ = static_cast<Header*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS, 0, 0, static_cast<SIZE_T>(size)));
+#else
+#error "Unsupported platform"
 #endif
     if (!header_) {
         LogError << "map frame memory failed" << logEnd;
@@ -188,6 +203,8 @@ bool SHMFrame::open(const std::u8string& name) {
     if (mapping_) {
         header_ = static_cast<Header*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Header)));
     }
+#else
+#error "Unsupported platform"
 #endif
     if (!header_) {
         LogError << "map frame header failed" << logEnd;
@@ -208,6 +225,9 @@ bool SHMFrame::open(const std::u8string& name) {
 #if CICI_OS_MACOS
     // Darwin rounds a POSIX shared-memory object's size up to a VM page.
     valid = valid && size <= actualBytes;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
     if (!valid) {
         LogError << "invalid or closed frame mapping" << logEnd;
@@ -224,6 +244,8 @@ bool SHMFrame::open(const std::u8string& name) {
 #elif CICI_OS_WINDOWS
     UnmapViewOfFile(header_);
     header_ = static_cast<Header*>(MapViewOfFile(mapping_, FILE_MAP_ALL_ACCESS, 0, 0, static_cast<SIZE_T>(size)));
+#else
+#error "Unsupported platform"
 #endif
     mappedBytes_ = static_cast<size_t>(size);
     if (!header_ || !openSemaphores(false) || isClosed()) {
@@ -256,6 +278,8 @@ void SHMFrame::reset() {
         CloseHandle(mapping_);
     }
     mapping_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
     header_ = nullptr;
     mappedBytes_ = 0;
@@ -394,6 +418,23 @@ SHMFrame::Result SHMFrame::acquireRead(bool wait) {
     }
     reading_ = true;
     return Result::Success;
+}
+
+SHMFrame::Result SHMFrame::acquireReadUntil(std::chrono::steady_clock::time_point deadline) {
+    // Use the existing cursor-aware nonblocking acquisition. macOS named
+    // semaphores do not offer a monotonic timed wait; keep one bounded policy
+    // on both platforms rather than introducing another notification primitive.
+    for (;;) {
+        const auto result = acquireRead();
+        if (result != Result::WouldBlock) {
+            return result;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            return Result::TimedOut;
+        }
+        std::this_thread::sleep_until(std::min(deadline, now + std::chrono::microseconds(100)));
+    }
 }
 
 std::span<const uint8_t> SHMFrame::readView() const {

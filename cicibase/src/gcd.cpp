@@ -15,7 +15,8 @@
 #include "gcd.h"
 #include "log.h"
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 const wchar_t *wndClsName = L"DispatcherWnd";
 const uint32_t kExecuteTaskOnMainThread = WM_USER + 100;
 
@@ -50,14 +51,18 @@ HWND createMsgWindow() {
 }
 
 static HWND gHwnd = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 
 bool initCiciGCDEnviroment() {
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+    return true;
+#elif CICI_OS_WINDOWS
     gHwnd = createMsgWindow();
     return gHwnd != nullptr;
 #else
-    return true;
+#error "Unsupported platform"
 #endif
 }
 

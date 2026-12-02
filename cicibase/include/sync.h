@@ -47,6 +47,8 @@ private:
     bool creator_ = false;
 #elif CICI_OS_WINDOWS
     HANDLE handle_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 };
 

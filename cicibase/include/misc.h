@@ -75,7 +75,11 @@ public:
 
 // UTF-8 <-> Wide conversions for Windows API interop.
 // On macOS these APIs are explicitly disabled to prevent accidental misuse.
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+std::wstring utf8ToWide(const std::u8string &s) = delete;
+inline std::wstring utf8ToWide(const char8_t *s) = delete;
+std::u8string wideToUtf8(const std::wstring &ws) = delete;
+#elif CICI_OS_WINDOWS
 std::wstring utf8ToWide(const std::u8string &s);
 inline std::wstring utf8ToWide(const char8_t *s) {
 	if (!s) {
@@ -84,10 +88,6 @@ inline std::wstring utf8ToWide(const char8_t *s) {
 	return utf8ToWide(std::u8string(s));
 }
 std::u8string wideToUtf8(const std::wstring &ws);
-#elif CICI_OS_MACOS
-std::wstring utf8ToWide(const std::u8string &s) = delete;
-inline std::wstring utf8ToWide(const char8_t *s) = delete;
-std::u8string wideToUtf8(const std::wstring &ws) = delete;
 #else
 #error "Unsupported platform"
 #endif

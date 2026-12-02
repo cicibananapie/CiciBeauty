@@ -4,8 +4,11 @@
 
 #include "obsutility.h"
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 #include <string_view>
+#else
+#error "Unsupported platform"
 #endif
 
 #include <obs.h>
@@ -20,7 +23,8 @@ std::u8string obsString(const char* str) {
     return to_u8(str);
 }
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 void replaceAll(std::u8string& str, std::u8string_view from, std::u8string_view to) {
     if (from.empty()) {
         return;
@@ -32,6 +36,8 @@ void replaceAll(std::u8string& str, std::u8string_view from, std::u8string_view 
         pos += to.size();
     }
 }
+#else
+#error "Unsupported platform"
 #endif  // CICI_OS_WINDOWS
 
 std::u8string obsSourceName(obs_source_t* source) {
@@ -55,7 +61,8 @@ std::u8string obsDataString(obs_data_t* data, const char* key) {
     return obsString(obs_data_get_string(data, key));
 }
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
 std::u8string decodeDshowString(std::u8string value) {
     replaceAll(value, u8"#3A", u8":");
     replaceAll(value, u8"#22", u8"#");
@@ -132,6 +139,8 @@ void fillDshowVideoInputInfo(obs_source_t* source, ObsUtility::VideoInputInfo& i
         info.displayName_ = info.deviceName_;
     }
 }
+#else
+#error "Unsupported platform"
 #endif  // CICI_OS_WINDOWS
 
 #if CICI_OS_MACOS
@@ -158,6 +167,9 @@ void fillMacAvCaptureVideoInputInfo(obs_source_t* source, ObsUtility::VideoInput
         info.displayName_ = info.deviceName_;
     }
 }
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif  // CICI_OS_MACOS
 }
 
@@ -172,14 +184,16 @@ VideoInputInfo videoInputInfo(obs_source_t* source) {
     info.obsSourceName_ = obsSourceName(source);
     info.sourceId_ = obsSourceId(source);
 
-#if CICI_OS_WINDOWS
-    if (info.sourceId_ == u8"dshow_input") {
-        fillDshowVideoInputInfo(source, info);
-    }
-#elif CICI_OS_MACOS
+#if CICI_OS_MACOS
     if (isMacAvCaptureSource(info.sourceId_)) {
         fillMacAvCaptureVideoInputInfo(source, info);
     }
+#elif CICI_OS_WINDOWS
+    if (info.sourceId_ == u8"dshow_input") {
+        fillDshowVideoInputInfo(source, info);
+    }
+#else
+#error "Unsupported platform"
 #endif
 
     if (info.displayName_.empty()) {
@@ -194,13 +208,15 @@ std::u8string videoInputDisplayName(obs_source_t* source) {
 }
 
 bool openVideoInputPropertyPage(const VideoInputInfo& info, void* parentWindow) {
-#if CICI_OS_WINDOWS
-    UNUSED_PARAMETER(parentWindow);
-    return openObsDshowSourceDialog(info);
-#else
+#if CICI_OS_MACOS
     UNUSED_PARAMETER(info);
     UNUSED_PARAMETER(parentWindow);
     return false;
+#elif CICI_OS_WINDOWS
+    UNUSED_PARAMETER(parentWindow);
+    return openObsDshowSourceDialog(info);
+#else
+#error "Unsupported platform"
 #endif
 }
 

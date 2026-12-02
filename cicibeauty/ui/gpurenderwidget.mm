@@ -11,6 +11,7 @@
 #elif CICI_OS_WINDOWS
 #include <Windows.h>
 #include <d3d11.h>
+#include "dxgiutils.h"
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #else
@@ -63,7 +64,7 @@ struct GPURenderWidget::Preview {
     id<MTLTexture> textures[kPreviewSlots]{};
     id<MTLCommandBuffer> command = nil;
     CAMetalLayer* layer = nil;
-#else
+#elif CICI_OS_WINDOWS
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
     Microsoft::WRL::ComPtr<IDXGISwapChain> swap;
@@ -71,6 +72,8 @@ struct GPURenderWidget::Preview {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> textures[kPreviewSlots];
     Microsoft::WRL::ComPtr<IDXGIKeyedMutex> mutexes[kPreviewSlots];
     Microsoft::WRL::ComPtr<ID3D11Query> completed;
+#else
+#error "Unsupported platform"
 #endif
 
     ~Preview() {
@@ -92,6 +95,9 @@ struct GPURenderWidget::Preview {
         }
         [commands release];
         [device release];
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
     }
 
@@ -125,22 +131,16 @@ struct GPURenderWidget::Preview {
         layer.drawableSize = CGSizeMake(size.width(), size.height());
         [view.layer addSublayer:layer];
         return device && commands;
-#else
+#elif CICI_OS_WINDOWS
         using Microsoft::WRL::ComPtr;
         ComPtr<IDXGIFactory1> factory;
         if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
             return false;
         }
         ComPtr<IDXGIAdapter1> adapter;
-        for (UINT i = 0; factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i) {
-            DXGI_ADAPTER_DESC1 desc{};
-            adapter->GetDesc1(&desc);
-            uint64_t luid = 0;
-            std::memcpy(&luid, &desc.AdapterLuid, sizeof(luid));
-            if (luid == adapterId) {
-                break;
-            }
-            adapter.Reset();
+        uint32_t adapterIndex = 0;
+        if (!cici::findAdapterByLuid(adapterId, adapter, adapterIndex)) {
+            return false;
         }
         if (!adapter || FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr,
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context))) {
@@ -173,6 +173,8 @@ struct GPURenderWidget::Preview {
         return SUCCEEDED(factory->CreateSwapChain(device.Get(), &desc, &swap)) &&
                SUCCEEDED(swap->GetBuffer(0, IID_PPV_ARGS(&backBuffer))) &&
                SUCCEEDED(device->CreateQuery(&query, &completed));
+#else
+#error "Unsupported platform"
 #endif
     }
 
@@ -205,13 +207,15 @@ struct GPURenderWidget::Preview {
                 if (copied) {
 #if CICI_OS_MACOS
                     [command waitUntilCompleted];
-#else
+#elif CICI_OS_WINDOWS
                     // UI submits one copy at a time; it cannot use this context
                     // again until this thread finishes the query and releases the read.
                     while (context->GetData(completed.Get(), nullptr, 0, 0) == S_FALSE) {
                         Sleep(1);
                     }
                     mutexes[frame.slot]->ReleaseSync(0);
+#else
+#error "Unsupported platform"
 #endif
                 }
                 queue.releaseRead();
@@ -248,7 +252,7 @@ struct GPURenderWidget::Preview {
         [blit endEncoding];
         [command presentDrawable:drawable];
         [command commit];
-#else
+#elif CICI_OS_WINDOWS
         if (mutexes[slot]->AcquireSync(0, 0) != S_OK) {
             return false;
         }
@@ -256,6 +260,8 @@ struct GPURenderWidget::Preview {
         context->End(completed.Get());
         context->Flush();
         swap->Present(0, DXGI_PRESENT_DO_NOT_WAIT);
+#else
+#error "Unsupported platform"
 #endif
         return true;
     }
@@ -280,6 +286,9 @@ void attachMacOverlayWindow(void* ownerViewHandle, void* overlayViewHandle) {
     [overlayWindow.parentWindow removeChildWindow:overlayWindow];
     [ownerWindow addChildWindow:overlayWindow ordered:NSWindowAbove];
 }
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
 
 QSize scaledPreviewSizeFromRenderSize(int w, int h) {
@@ -363,6 +372,9 @@ public:
 #if CICI_OS_MACOS
         attachMacOverlayWindow(reinterpret_cast<void*>(owner_->winId()),
                                reinterpret_cast<void*>(winId()));
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
     }
 
@@ -444,8 +456,11 @@ GPURenderWidget::GPURenderWidget(GlobalModel *app, QWidget *parent)
     overlay_->setGeometry(rect());
     overlay_->raise();
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     (void)winId();
+#else
+#error "Unsupported platform"
 #endif
     updateOverlayWindowFilter();
 }
@@ -513,10 +528,13 @@ void GPURenderWidget::hideEvent(QHideEvent* event) {
     if (overlay_ != nullptr) {
         overlay_->hide();
     }
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     if (nativeHandle_ != nullptr) {
         ::ShowWindow(reinterpret_cast<HWND>(nativeHandle_), SW_HIDE);
     }
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -626,7 +644,8 @@ QSize GPURenderWidget::nativePixelSize() const {
 }
 
 void GPURenderWidget::updateNativeWindowGeometry() {
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     if (nativeHandle_ == nullptr) {
         return;
     }
@@ -640,6 +659,8 @@ void GPURenderWidget::updateNativeWindowGeometry() {
                    pixelSize.width(),
                    pixelSize.height(),
                    SWP_NOACTIVATE);
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -697,8 +718,11 @@ void GPURenderWidget::registerNativeWindow() {
 	        << ", type=" << static_cast<int>(nativeRenderSourceType()) << logEnd;
 	updateNativeWindowGeometry();
     updateOverlayWindowFilter();
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     ::ShowWindow(reinterpret_cast<HWND>(nativeHandle_), SW_SHOW);
+#else
+#error "Unsupported platform"
 #endif
     nativeRenderModel_ = model;
     instanceId_ = instanceId;

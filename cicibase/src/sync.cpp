@@ -47,6 +47,8 @@ bool Semaphore::create(const std::u8string& name, uint32_t initialCount) {
         LogError << "CreateSemaphoreW failed: " << error << logEnd;
         return false;
     }
+#else
+#error "Unsupported platform"
 #endif
     return true;
 }
@@ -73,6 +75,8 @@ bool Semaphore::open(const std::u8string& name) {
         LogError << "OpenSemaphoreW failed: " << GetLastError() << logEnd;
         return false;
     }
+#else
+#error "Unsupported platform"
 #endif
     return true;
 }
@@ -93,6 +97,8 @@ void Semaphore::close() {
         CloseHandle(handle_);
     }
     handle_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -127,6 +133,8 @@ Semaphore::Result Semaphore::tryWait() {
     }
     LogError << "semaphore wait failed: " << GetLastError() << logEnd;
     return Result::Error;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -154,6 +162,8 @@ Semaphore::Result Semaphore::wait() {
     }
     LogError << "semaphore wait failed: " << GetLastError() << logEnd;
     return Result::Error;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -174,6 +184,8 @@ bool Semaphore::signal() {
         return true;
     }
     LogError << "ReleaseSemaphore failed: " << GetLastError() << logEnd;
+#else
+#error "Unsupported platform"
 #endif
     return false;
 }
@@ -265,6 +277,9 @@ void Mutex::unlock() {
 Event::Event(const char8_t* name, bool manual)
 #if CICI_OS_MACOS
     : manual_(manual)
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
 {
 #if CICI_OS_MACOS

@@ -97,8 +97,11 @@ private:
     std::shared_ptr<RemoteMonitorState> remoteMonitorState_; // UI thread only
     void stopRemoteMonitor();
 
-#if CICI_OS_WINDOWS
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
     static VOID CALLBACK onProcessExit(PVOID lpParameter, BOOLEAN TimerOrWaitIndicator);
+#else
+#error "Unsupported platform"
 #endif
     
 protected:

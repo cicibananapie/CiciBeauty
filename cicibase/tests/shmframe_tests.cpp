@@ -23,6 +23,9 @@
 #include <spawn.h>
 #include <sys/wait.h>
 extern char** environ;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
 #endif
 
 using Result = SHMFrame::Result;
@@ -46,8 +49,10 @@ std::u8string uniqueName() {
         static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count())};
 #if CICI_OS_MACOS
     const auto pid = static_cast<uint32_t>(getpid());
-#else
+#elif CICI_OS_WINDOWS
     const auto pid = static_cast<uint32_t>(GetCurrentProcessId());
+#else
+#error "Unsupported platform"
 #endif
     char name[24];
     std::snprintf(name, sizeof(name), "sf%08x%08x", pid, serial.fetch_add(1));
@@ -57,16 +62,20 @@ std::u8string uniqueName() {
 std::u8string semaphoreName() {
 #if CICI_OS_MACOS
     return u8"/" + uniqueName();
-#else
+#elif CICI_OS_WINDOWS
     return u8"Local\\" + uniqueName();
+#else
+#error "Unsupported platform"
 #endif
 }
 
 std::u8string completionName(const std::u8string& name) {
 #if CICI_OS_MACOS
     return u8"/" + name + u8"_done";
-#else
+#elif CICI_OS_WINDOWS
     return u8"Local\\" + name + u8"_done";
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -335,13 +344,15 @@ void testCrossProcess(const std::filesystem::path& executable, bool childProduce
                          const_cast<char*>(narrowName.c_str()), nullptr};
     pid_t pid = -1;
     const bool launched = posix_spawn(&pid, exe.c_str(), nullptr, nullptr, arguments, environ) == 0;
-#else
+#elif CICI_OS_WINDOWS
     auto command = L"\"" + executable.wstring() + L"\" " + utf8ToWide(to_u8(mode)) + L" " + utf8ToWide(name);
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
     const bool launched = CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
                                          nullptr, &startup, &process) != FALSE;
+#else
+#error "Unsupported platform"
 #endif
     check(launched, "launch separate process with fresh address space");
     if (!launched) {
@@ -369,7 +380,7 @@ void testCrossProcess(const std::filesystem::path& executable, bool childProduce
         waitpid(pid, &status, 0);
     }
     check(result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0, "peer process completes successfully");
-#else
+#elif CICI_OS_WINDOWS
     const DWORD wait = WaitForSingleObject(process.hProcess, 2000);
     if (wait == WAIT_TIMEOUT) {
         TerminateProcess(process.hProcess, 1);
@@ -379,9 +390,32 @@ void testCrossProcess(const std::filesystem::path& executable, bool childProduce
     check(wait == WAIT_OBJECT_0 && exitCode == 0, "peer process completes successfully");
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
+#else
+#error "Unsupported platform"
 #endif
 }
 } // namespace
+
+void testTimedRead() {
+    SHMFrame queue;
+    const auto name = uniqueName();
+    check(queue.create(name, 3, 16), "create timed queue");
+    const auto start = std::chrono::steady_clock::now();
+    check(queue.acquireReadUntil(start + std::chrono::milliseconds(10)) == SHMFrame::Result::TimedOut,
+          "empty queue respects read deadline");
+    check(std::chrono::steady_clock::now() >= start + std::chrono::milliseconds(10), "does not time out early");
+    std::span<uint8_t> write;
+    check(queue.acquireWrite(write) == SHMFrame::Result::Success, "write timed fixture");
+    write[0] = 42;
+    check(queue.commitWrite(1) == SHMFrame::Result::Success, "commit timed fixture");
+    check(queue.acquireReadUntil(start) == SHMFrame::Result::Success, "ready record wins even at expired deadline");
+    check(queue.readView()[0] == 42, "timed read payload");
+    check(queue.acquireReadUntil(start) == SHMFrame::Result::InvalidOperation, "held read is not reacquired");
+    queue.releaseRead();
+    queue.close();
+    check(queue.acquireReadUntil(start + std::chrono::seconds(1)) == SHMFrame::Result::Closed,
+          "closed queue ends timed wait");
+}
 
 int main(int argc, char** argv) {
     // Invalid-name/duplicate-open cases intentionally exercise error logging.
@@ -411,6 +445,7 @@ int main(int argc, char** argv) {
         return completion.wait() == Semaphore::Result::Acquired ? 0 : 6;
     }
     testSemaphore();
+    testTimedRead();
     testSlots();
     testCloseWait(false);
     testCloseWait(true);

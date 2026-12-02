@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: BANANAPIE LIMITED
+// SPDX-License-Identifier: GPL-2.0-or-later
+#pragma once
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+#include <chrono>
+#include "protocol/gpuvideo.h"
+#include "shmframe.h"
+#include <obs.h>
+
+// GPU access is serialized and performed inside the OBS graphics context.
+class GpuVideoClient {
+public:
+    GpuVideoClient();
+    ~GpuVideoClient();
+
+public:
+    std::u8string start();
+    uint64_t adapterLuid();
+    void stop();
+    void render(obs_source_t* filter, uint32_t transform);
+    struct Statistics {
+        uint64_t submitted, completed, timeouts;
+    };
+    Statistics statistics();
+
+private:
+    struct Pair;
+    static std::unique_ptr<Pair> createPair(uint32_t width = 0, uint32_t height = 0);
+    void close();
+    void draw(obs_source_t* filter);
+
+private:
+    std::mutex mutex_;
+    uint64_t adapterLuid_ = 0;
+    std::unique_ptr<Pair> current_;
+    std::vector<std::unique_ptr<Pair>> retired_;
+    gs_texrender_t* capture_ = nullptr;
+    gs_texture_t* displayed_ = nullptr;
+    uint64_t sequence_ = 0, tick_ = 0;
+    uint32_t transform_ = 0;
+    uint64_t submitted_ = 0, completed_ = 0, timeouts_ = 0;
+};
