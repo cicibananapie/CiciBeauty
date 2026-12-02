@@ -20,6 +20,8 @@
 
 using namespace cici::protocol;
 namespace {
+constexpr std::size_t kRetiredPairLogThreshold = 3;
+
 #if CICI_OS_MACOS
 constexpr auto kFormat = GS_BGRA;
 constexpr auto kBackend = GpuBackend::IOSurface;
@@ -29,6 +31,18 @@ constexpr auto kBackend = GpuBackend::D3D11;
 #else
 #error "Unsupported platform"
 #endif
+
+class ObsGraphicsScope {
+public:
+    ObsGraphicsScope() {
+        obs_enter_graphics();
+    }
+    ~ObsGraphicsScope() {
+        obs_leave_graphics();
+    }
+    ObsGraphicsScope(const ObsGraphicsScope&) = delete;
+    ObsGraphicsScope& operator=(const ObsGraphicsScope&) = delete;
+};
 } // namespace
 struct GpuVideoClient::Pair {
     SHMFrame input, output;
@@ -171,15 +185,13 @@ void GpuVideoClient::close() {
     sequence_ = tick_ = 0;
 }
 std::u8string GpuVideoClient::start() {
-    std::lock_guard lock(mutex_);
-    obs_enter_graphics();
+    ObsGraphicsScope graphics;
     close();
     adapterLuid_ = 0;
 #if CICI_OS_MACOS
 #elif CICI_OS_WINDOWS
     if (!cici::getAdapterLuid(static_cast<ID3D11Device*>(gs_get_device_obj()), adapterLuid_)) {
         LogError << "Failed to query OBS adapter LUID" << logEnd;
-        obs_leave_graphics();
         return {};
     }
 #else
@@ -189,26 +201,27 @@ std::u8string GpuVideoClient::start() {
     if (current_) {
         current_->adapter = adapterLuid_;
     }
-    obs_leave_graphics();
     return current_ ? current_->channel : std::u8string{};
 }
 uint64_t GpuVideoClient::adapterLuid() {
-    std::lock_guard lock(mutex_);
+    ObsGraphicsScope graphics;
     return adapterLuid_;
 }
 void GpuVideoClient::stop() {
-    std::lock_guard lock(mutex_);
-    obs_enter_graphics();
-    close();
-    obs_leave_graphics();
-    if (submitted_) {
-        LogInfo << "GPU video submitted=" << submitted_ << " completed=" << completed_ << " timeouts=" << timeouts_
-                << logEnd;
+    Statistics stats{};
+    {
+        ObsGraphicsScope graphics;
+        close();
+        stats = {submitted_, completed_, timeouts_};
+        submitted_ = completed_ = timeouts_ = 0;
     }
-    submitted_ = completed_ = timeouts_ = 0;
+    if (stats.submitted) {
+        LogInfo << "GPU video submitted=" << stats.submitted << " completed=" << stats.completed
+                << " timeouts=" << stats.timeouts << logEnd;
+    }
 }
 GpuVideoClient::Statistics GpuVideoClient::statistics() {
-    std::lock_guard lock(mutex_);
+    ObsGraphicsScope graphics;
     return {submitted_, completed_, timeouts_};
 }
 void GpuVideoClient::draw(obs_source_t* filter) {
@@ -226,8 +239,7 @@ void GpuVideoClient::draw(obs_source_t* filter) {
     gs_blend_state_pop();
 }
 void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
-    std::unique_lock lock(mutex_, std::try_to_lock);
-    if (!lock || !current_) {
+    if (!current_) {
         obs_source_skip_video_filter(filter);
         return;
     }
@@ -258,10 +270,6 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
     const auto deadline = std::chrono::steady_clock::now() + kGpuWaitBudget;
     tick_ = tick;
     if (current_->width != w || current_->height != h || transform_ != transform) {
-        if (retired_.size() >= kGpuSlots) {
-            obs_source_skip_video_filter(filter);
-            return;
-        }
         std::span<uint8_t> write;
         if (current_->input.acquireWrite(write) != SHMFrame::Result::Success) {
             obs_source_skip_video_filter(filter);
@@ -291,6 +299,10 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
         }
         // All result reads finish their GPU copy before releasing the lease.
         retired_.push_back(std::move(current_));
+        if (retired_.size() > kRetiredPairLogThreshold) {
+            LogWarn << "GPU video retired pairs pending=" << retired_.size() << " channel=" << next->channel
+                    << " width=" << w << " height=" << h << logEnd;
+        }
         current_ = std::move(next);
         transform_ = transform;
         if (displayed_) {
