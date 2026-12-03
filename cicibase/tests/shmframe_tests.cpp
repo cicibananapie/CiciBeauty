@@ -417,6 +417,32 @@ void testTimedRead() {
           "closed queue ends timed wait");
 }
 
+void testTimedWrite() {
+    SHMFrame queue;
+    check(queue.create(uniqueName(), 1, 16), "create timed write queue");
+    std::span<uint8_t> write;
+    const auto expired = std::chrono::steady_clock::now();
+    check(queue.acquireWriteUntil(write, expired) == SHMFrame::Result::Success,
+          "available write wins even at expired deadline");
+    write[0] = 42;
+    check(queue.acquireWriteUntil(write, expired) == SHMFrame::Result::InvalidOperation,
+          "held write is not reacquired");
+    check(queue.commitWrite(1) == SHMFrame::Result::Success, "fill timed write queue");
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
+    check(queue.acquireWriteUntil(write, deadline) == SHMFrame::Result::TimedOut && write.empty(),
+          "full queue respects write deadline without granting a lease");
+    check(std::chrono::steady_clock::now() >= deadline, "write does not time out early");
+    check(queue.acquireRead() == SHMFrame::Result::Success && queue.readView()[0] == 42,
+          "timed-out writer preserves unread payload");
+    queue.releaseRead();
+    check(queue.acquireWriteUntil(write, expired) == SHMFrame::Result::Success,
+          "released slot is writable after a timeout");
+    queue.cancelWrite();
+    queue.close();
+    check(queue.acquireWriteUntil(write, deadline) == SHMFrame::Result::Closed,
+          "closed queue ends timed write wait");
+}
+
 int main(int argc, char** argv) {
     // Invalid-name/duplicate-open cases intentionally exercise error logging.
     // Register cleanup before constructing the logger so it runs after shutdown.
@@ -446,6 +472,7 @@ int main(int argc, char** argv) {
     }
     testSemaphore();
     testTimedRead();
+    testTimedWrite();
     testSlots();
     testCloseWait(false);
     testCloseWait(true);

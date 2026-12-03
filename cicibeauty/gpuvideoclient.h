@@ -4,7 +4,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <chrono>
 #include "protocol/gpuvideo.h"
 #include "shmframe.h"
 #include <obs.h>
@@ -22,7 +21,7 @@ public:
     // Called by OBS with its graphics context already entered.
     void render(obs_source_t* filter, uint32_t transform);
     struct Statistics {
-        uint64_t submitted, completed, timeouts;
+        uint64_t submitted, completed, inputDropped, resultsSkipped;
     };
     Statistics statistics();
 
@@ -31,7 +30,9 @@ private:
     // Internal helpers require the OBS graphics context to be entered.
     static std::unique_ptr<Pair> createPair(uint32_t width = 0, uint32_t height = 0);
     void close();
-    void draw(obs_source_t* filter);
+    void draw(obs_source_t* filter, uint32_t width, uint32_t height);
+    void receiveResults();
+    void submitInput(obs_source_t* filter, uint32_t width, uint32_t height, uint32_t transform);
 
 private:
     uint64_t adapterLuid_ = 0;
@@ -41,5 +42,5 @@ private:
     gs_texture_t* displayed_ = nullptr;
     uint64_t sequence_ = 0, tick_ = 0;
     uint32_t transform_ = 0;
-    uint64_t submitted_ = 0, completed_ = 0, timeouts_ = 0;
+    uint64_t submitted_ = 0, completed_ = 0, inputDropped_ = 0, resultsSkipped_ = 0;
 };

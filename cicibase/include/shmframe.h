@@ -47,6 +47,7 @@ public:
 
     // wait=false never waits for data/space. wait=true is for worker threads.
     Result acquireWrite(std::span<uint8_t>& frame, bool wait = false);
+    Result acquireWriteUntil(std::span<uint8_t>& frame, std::chrono::steady_clock::time_point deadline);
     Result commitWrite(uint32_t bytes);
     Result cancelWrite();
     Result acquireRead(bool wait = false);     // A held read must be explicitly released.

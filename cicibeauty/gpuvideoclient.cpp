@@ -4,6 +4,7 @@
 #include "uuid.h"
 #include "log.h"
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <utility>
 #if CICI_OS_MACOS
@@ -212,19 +213,19 @@ void GpuVideoClient::stop() {
     {
         ObsGraphicsScope graphics;
         close();
-        stats = {submitted_, completed_, timeouts_};
-        submitted_ = completed_ = timeouts_ = 0;
+        stats = {submitted_, completed_, inputDropped_, resultsSkipped_};
+        submitted_ = completed_ = inputDropped_ = resultsSkipped_ = 0;
     }
     if (stats.submitted) {
         LogInfo << "GPU video submitted=" << stats.submitted << " completed=" << stats.completed
-                << " timeouts=" << stats.timeouts << logEnd;
+                << " input_dropped=" << stats.inputDropped << " results_skipped=" << stats.resultsSkipped << logEnd;
     }
 }
 GpuVideoClient::Statistics GpuVideoClient::statistics() {
     ObsGraphicsScope graphics;
-    return {submitted_, completed_, timeouts_};
+    return {submitted_, completed_, inputDropped_, resultsSkipped_};
 }
-void GpuVideoClient::draw(obs_source_t* filter) {
+void GpuVideoClient::draw(obs_source_t* filter, uint32_t width, uint32_t height) {
     if (!displayed_) {
         obs_source_skip_video_filter(filter);
         return;
@@ -234,10 +235,95 @@ void GpuVideoClient::draw(obs_source_t* filter) {
     gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
     gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), displayed_);
     while (gs_effect_loop(effect, "Draw")) {
-        gs_draw_sprite(displayed_, 0, 0, 0);
+        gs_draw_sprite(displayed_, 0, width, height);
     }
     gs_blend_state_pop();
 }
+void GpuVideoClient::receiveResults() {
+    const auto count = current_->output.readableCount();
+    uint64_t sequence = current_->lastPresented;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (current_->output.acquireRead() != SHMFrame::Result::Success) {
+            return;
+        }
+        GpuMessage m;
+        const bool valid = readGpuMessage(current_->output.readView(), m) && m.kind == GpuMessageKind::Result &&
+                           m.backend == kBackend && m.frame.width == current_->width &&
+                           m.frame.height == current_->height && m.frame.rotation == (transform_ & 0xffff) &&
+                           m.frame.flipHorizontal == ((transform_ >> 16) & 1) &&
+                           m.frame.flipVertical == ((transform_ >> 17) & 1) && m.frame.sequence > sequence &&
+                           m.frame.sequence <= current_->lastSubmitted && m.adapter == current_->adapter;
+        if (!valid) {
+            current_->output.releaseRead();
+            close();
+            return;
+        }
+        sequence = m.frame.sequence;
+        if (i + 1 < count) {
+            current_->output.releaseRead();
+            ++resultsSkipped_;
+            continue;
+        }
+        if (!current_->importOutput(m)) {
+            current_->output.releaseRead();
+            close();
+            return;
+        }
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
+        const auto acquired = gs_texture_acquire_sync(current_->outputs[m.slot], 0, 0);
+        if (acquired != 0) {
+            current_->output.releaseRead();
+            if (acquired == ETIMEDOUT) {
+                ++resultsSkipped_;
+            } else {
+                close();
+            }
+            return;
+        }
+#else
+#error "Unsupported platform"
+#endif
+        const bool replace = !displayed_ || gs_texture_get_width(displayed_) != current_->width ||
+                             gs_texture_get_height(displayed_) != current_->height;
+        auto* destination = replace
+                                ? gs_texture_create(current_->width, current_->height, kFormat, 1, nullptr,
+                                                    GS_RENDER_TARGET)
+                                : displayed_;
+        if (destination) {
+            gs_copy_texture(destination, current_->outputs[m.slot]);
+        }
+        bool ok = true;
+#if CICI_OS_MACOS
+        glFinish(); // Complete the shared-texture read before releasing its lease.
+#elif CICI_OS_WINDOWS
+        ok = gs_texture_release_sync(current_->outputs[m.slot], 0) == 0;
+#else
+#error "Unsupported platform"
+#endif
+        current_->output.releaseRead();
+        if (!ok) {
+            if (replace && destination) {
+                gs_texture_destroy(destination);
+            }
+            close();
+            return;
+        }
+        if (!destination) {
+            ++resultsSkipped_; // Keep the existing cache if allocation failed.
+            return;
+        }
+        if (replace) {
+            if (displayed_) {
+                gs_texture_destroy(displayed_);
+            }
+            displayed_ = destination;
+        }
+        current_->lastPresented = m.frame.sequence;
+        ++completed_;
+    }
+}
+
 void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
     if (!current_) {
         obs_source_skip_video_filter(filter);
@@ -259,26 +345,34 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
         obs_source_skip_video_filter(filter);
         return;
     }
+    submitInput(filter, w, h, transform);
     std::erase_if(retired_, [](const auto& p) {
         return p->input.isDrained();
     });
-    const auto tick = obs_get_video_frame_time();
-    if (tick_ == tick && current_->width == w && current_->height == h && transform_ == transform) {
-        draw(filter);
+    if (current_) {
+        receiveResults();
+    }
+    if (!current_) {
+        obs_source_skip_video_filter(filter);
         return;
     }
-    const auto deadline = std::chrono::steady_clock::now() + kGpuWaitBudget;
+    draw(filter, w, h);
+}
+
+void GpuVideoClient::submitInput(obs_source_t* filter, uint32_t w, uint32_t h, uint32_t transform) {
+    const auto tick = obs_get_video_frame_time();
+    if (tick_ == tick && current_->width == w && current_->height == h && transform_ == transform) {
+        return;
+    }
     tick_ = tick;
     if (current_->width != w || current_->height != h || transform_ != transform) {
         std::span<uint8_t> write;
         if (current_->input.acquireWrite(write) != SHMFrame::Result::Success) {
-            obs_source_skip_video_filter(filter);
             return;
         }
         auto next = createPair(w, h);
         if (!next) {
             current_->input.cancelWrite();
-            obs_source_skip_video_filter(filter);
             return;
         }
         GpuMessage change;
@@ -293,6 +387,15 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
         next->adapter = adapterLuid_;
         std::copy(std::begin(next->handles), std::end(next->handles), change.handles);
         std::copy(next->channel.begin(), next->channel.end(), change.channel);
+        // The reserved input slot bounds remaining frames plus in-flight work
+        // to kGpuSlots. Free existing outputs so the worker can reach Switch.
+        const auto count = current_->output.readableCount();
+        for (uint32_t i = 0; i < count; ++i) {
+            if (current_->output.acquireRead() != SHMFrame::Result::Success) {
+                break;
+            }
+            current_->output.releaseRead();
+        }
         std::memcpy(write.data(), &change, sizeof(change));
         if (current_->input.commitWrite(sizeof(change)) != SHMFrame::Result::Success) {
             return;
@@ -305,21 +408,26 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
         }
         current_ = std::move(next);
         transform_ = transform;
-        if (displayed_) {
-            gs_texture_destroy(std::exchange(displayed_, nullptr));
-        }
         if (capture_) {
             gs_texrender_destroy(std::exchange(capture_, nullptr));
         }
     }
-    const uint64_t previous = current_->lastSubmitted;
     std::span<uint8_t> write;
     if (current_->input.acquireWrite(write) == SHMFrame::Result::Success) {
         bool ok = true;
         const auto slot = current_->nextInput;
 #if CICI_OS_MACOS
 #elif CICI_OS_WINDOWS
-        ok = gs_texture_acquire_sync(current_->inputs[slot], 0, 0) == 0;
+        const auto acquired = gs_texture_acquire_sync(current_->inputs[slot], 0, 0);
+        if (acquired != 0) {
+            current_->input.cancelWrite();
+            if (acquired == ETIMEDOUT) {
+                ++inputDropped_;
+            } else {
+                close();
+            }
+            return;
+        }
 #else
 #error "Unsupported platform"
 #endif
@@ -371,63 +479,9 @@ void GpuVideoClient::render(obs_source_t* filter, uint32_t transform) {
         } else {
             current_->input.cancelWrite();
             close();
-            obs_source_skip_video_filter(filter);
             return;
         }
+    } else {
+        ++inputDropped_;
     }
-    // Submit N, wait for N-1. Copy results into a local texture so cached display
-    // never holds a shared slot and does not depend on later Luma resource reuse.
-    for (uint32_t n = 0; previous > current_->lastPresented && n < kGpuSlots; ++n) {
-        const auto read = current_->output.acquireReadUntil(deadline);
-        if (read == SHMFrame::Result::TimedOut) {
-            ++timeouts_;
-            break;
-        }
-        if (read != SHMFrame::Result::Success) {
-            break;
-        }
-        GpuMessage m;
-        bool ok = readGpuMessage(current_->output.readView(), m) && m.kind == GpuMessageKind::Result &&
-                  m.frame.width == w && m.frame.height == h && m.frame.rotation == (transform & 0xffff) &&
-                  m.frame.flipHorizontal == ((transform >> 16) & 1) &&
-                  m.frame.flipVertical == ((transform >> 17) & 1) && m.frame.sequence > current_->lastPresented &&
-                  m.frame.sequence <= current_->lastSubmitted && current_->importOutput(m);
-        if (ok) {
-#if CICI_OS_MACOS
-#elif CICI_OS_WINDOWS
-            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::max(deadline - std::chrono::steady_clock::now(), std::chrono::steady_clock::duration::zero()));
-            ok = gs_texture_acquire_sync(current_->outputs[m.slot], 0, uint32_t(remaining.count())) == 0;
-#else
-#error "Unsupported platform"
-#endif
-            if (ok) {
-                if (!displayed_) {
-                    displayed_ = gs_texture_create(w, h, kFormat, 1, nullptr, GS_RENDER_TARGET);
-                }
-                ok = displayed_ != nullptr;
-                if (ok) {
-                    gs_copy_texture(displayed_, current_->outputs[m.slot]);
-                }
-#if CICI_OS_MACOS
-                glFinish(); // consumer read completes before releasing SHM lease
-#elif CICI_OS_WINDOWS
-                ok = gs_texture_release_sync(current_->outputs[m.slot], 0) == 0 && ok;
-#else
-#error "Unsupported platform"
-#endif
-            }
-        }
-        current_->output.releaseRead();
-        if (!ok) {
-            close();
-            break;
-        }
-        current_->lastPresented = m.frame.sequence;
-        ++completed_;
-        if (m.frame.sequence >= previous) {
-            break;
-        }
-    }
-    draw(filter);
 }

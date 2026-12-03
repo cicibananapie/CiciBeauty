@@ -3,7 +3,6 @@
 #pragma once
 
 #include "video.h"
-#include <chrono>
 #include <cstring>
 #include <span>
 #include <iterator>
@@ -13,7 +12,6 @@ namespace cici::protocol {
 inline constexpr uint32_t kGpuMagic = 0x47564343; // CCVG
 inline constexpr uint32_t kGpuVersion = 4;
 inline constexpr uint32_t kGpuSlots = 3;
-inline constexpr auto kGpuWaitBudget = std::chrono::milliseconds(8);
 enum class GpuMessageKind : uint32_t { Switch = 1, Frame, Result };
 // Texture format/color contract: D3D11 uses RGBA8, IOSurface uses BGRA8;
 // both carry SDR sRGB pixels. Native resources are checked when imported.

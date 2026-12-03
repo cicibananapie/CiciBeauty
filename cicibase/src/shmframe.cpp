@@ -355,6 +355,21 @@ SHMFrame::Result SHMFrame::acquireWrite(std::span<uint8_t>& frame, bool wait) {
     return Result::Success;
 }
 
+SHMFrame::Result SHMFrame::acquireWriteUntil(std::span<uint8_t>& frame,
+                                             std::chrono::steady_clock::time_point deadline) {
+    for (;;) {
+        const auto result = acquireWrite(frame);
+        if (result != Result::WouldBlock) {
+            return result;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            return Result::TimedOut;
+        }
+        std::this_thread::sleep_until(std::min(deadline, now + std::chrono::microseconds(100)));
+    }
+}
+
 SHMFrame::Result SHMFrame::publish(Semaphore& semaphore) {
     if (semaphore.signal()) {
         return Result::Success;
