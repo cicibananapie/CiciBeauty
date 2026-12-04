@@ -38,6 +38,7 @@ if(CICI_LOCAL_BUNDLE_ROOT)
 endif()
 
 if(CICI_BUILD_TESTS)
+    add_subdirectory(tests/jsonpatch)
     add_subdirectory(tests/ipcwrapper)
     add_subdirectory(tests/feedbackdialog)
     add_subdirectory(tests/updateui)

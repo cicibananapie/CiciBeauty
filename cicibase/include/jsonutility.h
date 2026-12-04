@@ -4,11 +4,15 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
+#include <limits>
 
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "ciciglobal_pch.h"
 #include "nlohmann/json.hpp"
@@ -22,140 +26,170 @@ CICI_FORCE_INLINE std::string_view jsonKeyView(std::u8string_view key) {
                        : std::string_view(to_char(key.data()), key.size());
 }
 
-CICI_FORCE_INLINE bool decodeJsonPointerToken(const std::string& token, std::string& decoded) {
-    decoded.clear();
-    for (size_t i = 0; i < token.size(); ++i) {
-        if (token[i] != '~') {
-            decoded.push_back(token[i]);
-            continue;
-        }
-        if (i + 1 >= token.size()) {
-            assert(false);
-            return false;
-        }
+using JsonPath = std::vector<std::string>;
 
-        const char next = token[++i];
-        if (next == '0') {
-            decoded.push_back('~');
-        } else if (next == '1') {
-            decoded.push_back('/');
+enum class PathResult { Found, Missing, Invalid };
+
+CICI_FORCE_INLINE bool decodeJsonPointer(const std::string& path, JsonPath& tokens) {
+    tokens.clear();
+    if (path.empty()) {
+        return true;
+    }
+    if (path.front() != '/') {
+        return false;
+    }
+    std::string token;
+    for (size_t i = 1; i <= path.size(); ++i) {
+        if (i == path.size() || path[i] == '/') {
+            tokens.push_back(std::move(token));
+            token.clear();
+        } else if (path[i] == '~') {
+            if (++i == path.size() || (path[i] != '0' && path[i] != '1')) {
+                return false;
+            }
+            token.push_back(path[i] == '0' ? '~' : '/');
         } else {
-            assert(false);
-            return false;
+            token.push_back(path[i]);
         }
     }
-
     return true;
 }
 
-CICI_FORCE_INLINE bool arrayIndexFromToken(const std::string& token, size_t size, size_t& index) {
-    if (token.empty() || token == "-") {
+CICI_FORCE_INLINE bool arrayIndexFromToken(const std::string& token, size_t& index) {
+    if (token.empty() || (token.size() > 1 && token.front() == '0')) {
         return false;
     }
-
     size_t value = 0;
     for (const char c : token) {
         if (c < '0' || c > '9') {
-            assert(false);
             return false;
         }
-        value = value * 10 + static_cast<size_t>(c - '0');
+        const size_t digit = static_cast<size_t>(c - '0');
+        if (value > ((std::numeric_limits<size_t>::max)() - digit) / 10) {
+            return false;
+        }
+        value = value * 10 + digit;
     }
-
-    if (value >= size) {
-        return false;
-    }
-
     index = value;
     return true;
 }
 
-CICI_FORCE_INLINE bool jsonPointerExists(const nlohmann::json& j, const std::string& path) {
-    if (path.empty()) {
-        return true;
-    }
-    if (path[0] != '/') {
-        assert(false);
-        return false;
-    }
-
-    const nlohmann::json* current = &j;
-    size_t start = 1;
-    while (start <= path.size()) {
-        const size_t end = path.find('/', start);
-        std::string token;
-        if (!decodeJsonPointerToken(path.substr(start, end == std::string::npos
-                                                       ? std::string::npos
-                                                       : end - start),
-                                    token)) {
-            return false;
-        }
-
-        if (current->is_object()) {
-            auto it = current->find(token);
-            if (it == current->end()) {
-                return false;
+CICI_FORCE_INLINE PathResult findJsonValue(nlohmann::json& root, const JsonPath& tokens,
+                                           size_t count, nlohmann::json*& value) {
+    value = &root;
+    for (size_t i = 0; i < count; ++i) {
+        if (value->is_object()) {
+            auto it = value->find(tokens[i]);
+            if (it == value->end()) {
+                return PathResult::Missing;
             }
-            current = &(*it);
-        } else if (current->is_array()) {
+            value = &*it;
+        } else if (value->is_array()) {
             size_t index = 0;
-            if (!arrayIndexFromToken(token, current->size(), index)) {
+            if (!arrayIndexFromToken(tokens[i], index)) {
+                return PathResult::Invalid;
+            }
+            if (index >= value->size()) {
+                return PathResult::Missing;
+            }
+            value = &(*value)[index];
+        } else {
+            return PathResult::Invalid;
+        }
+    }
+    return PathResult::Found;
+}
+
+CICI_FORCE_INLINE nlohmann::json missingConfigContainer(const std::string& key) {
+    // Configuration array fields. Numeric effect/category IDs are object keys:
+    // never infer an array merely because the next path token is a number.
+    const bool array = key == "categories" || key == "actionGroups" || key == "solutions" ||
+                       key == "zones" || key == "sliders";
+    return array ? nlohmann::json::array() : nlohmann::json::object();
+}
+
+CICI_FORCE_INLINE bool ensureJsonPointerParents(nlohmann::json& root, const JsonPath& tokens,
+                                               size_t& growthBudget, nlohmann::json*& parent) {
+    parent = &root;
+    for (size_t i = 0; i + 1 < tokens.size(); ++i) {
+        if (parent->is_object()) {
+            auto it = parent->find(tokens[i]);
+            if (it == parent->end()) {
+                it = parent->emplace(tokens[i], missingConfigContainer(tokens[i])).first;
+            }
+            parent = &*it;
+        } else if (parent->is_array()) {
+            size_t index = 0;
+            if (!arrayIndexFromToken(tokens[i], index)) {
                 return false;
             }
-            current = &(*current)[index];
+            if (index >= parent->size()) {
+                // Bound automatic expansion, including across all operations in a patch.
+                if (index - parent->size() >= growthBudget) {
+                    return false;
+                }
+                const size_t count = index - parent->size() + 1;
+                growthBudget -= count;
+                for (size_t n = 0; n < count; ++n) {
+                    parent->push_back(nlohmann::json::object());
+                }
+            }
+            parent = &(*parent)[index];
         } else {
             return false;
         }
-
-        if (end == std::string::npos) {
-            break;
-        }
-        start = end + 1;
     }
+    return parent->is_object() || parent->is_array();
+}
 
+CICI_FORCE_INLINE bool addJsonValue(nlohmann::json& root, const JsonPath& tokens,
+                                    const nlohmann::json& value, size_t& growthBudget) {
+    if (tokens.empty()) {
+        root = value;
+        return true;
+    }
+    nlohmann::json* parent = nullptr;
+    if (!ensureJsonPointerParents(root, tokens, growthBudget, parent)) {
+        return false;
+    }
+    const auto& token = tokens.back();
+    if (parent->is_object()) {
+        (*parent)[token] = value;
+        return true;
+    }
+    size_t index = parent->size();
+    if (token != "-" && !arrayIndexFromToken(token, index)) {
+        return false;
+    }
+    if (index > parent->size()) {
+        return false;
+    }
+    parent->insert(parent->begin() + static_cast<nlohmann::json::difference_type>(index), value);
     return true;
 }
 
-CICI_FORCE_INLINE void ensureJsonPointerParents(nlohmann::json& j, const std::string& path) {
-    if (path.empty() || path[0] != '/') {
-        assert(false);
-        return;
+CICI_FORCE_INLINE bool removeJsonValue(nlohmann::json& root, const JsonPath& tokens,
+                                       bool allowMissing) {
+    if (tokens.empty()) {
+        return false; // A settings document cannot be removed.
     }
-
-    nlohmann::json* current = &j;
-    size_t start = 1;
-    while (start <= path.size()) {
-        const size_t end = path.find('/', start);
-        if (end == std::string::npos) {
-            break;
-        }
-
-        std::string token;
-        if (!decodeJsonPointerToken(path.substr(start, end - start), token)) {
-            return;
-        }
-
-        if (current->is_object()) {
-            auto it = current->find(token);
-            if (it == current->end()) {
-                it = current->emplace(token, nlohmann::json::object()).first;
-            }
-            if (!it->is_object() && !it->is_array()) {
-                return;
-            }
-            current = &(*it);
-        } else if (current->is_array()) {
-            size_t index = 0;
-            if (!arrayIndexFromToken(token, current->size(), index)) {
-                return;
-            }
-            current = &(*current)[index];
-        } else {
-            return;
-        }
-
-        start = end + 1;
+    nlohmann::json* parent = nullptr;
+    const auto result = findJsonValue(root, tokens, tokens.size() - 1, parent);
+    if (result != PathResult::Found) {
+        return allowMissing && result == PathResult::Missing;
     }
+    if (parent->is_object()) {
+        return parent->erase(tokens.back()) != 0 || allowMissing;
+    }
+    size_t index = 0;
+    if (!parent->is_array() || !arrayIndexFromToken(tokens.back(), index)) {
+        return false;
+    }
+    if (index >= parent->size()) {
+        return allowMissing;
+    }
+    parent->erase(parent->begin() + static_cast<nlohmann::json::difference_type>(index));
+    return true;
 }
 
 }  // namespace detail
@@ -274,35 +308,86 @@ CICI_FORCE_INLINE bool apply(nlohmann::json& config, const nlohmann::json& patch
         return false;
     }
 
+    // Work transactionally. No JSON Patch API is called: invalid input is handled
+    // by explicit checks and false returns rather than library exceptions.
     auto nextConfig = config;
-    auto effectivePatch = nlohmann::json::array();
+    size_t growthBudget = 4096;
     for (const auto& op : patch) {
         if (!op.is_object()) {
-            assert(false);
-            continue;
+            return false;
         }
-
         const auto opName = op.find("op");
         const auto path = op.find("path");
         if (opName == op.end() || !opName->is_string() ||
             path == op.end() || !path->is_string()) {
-            assert(false);
-            continue;
+            return false;
         }
-
-        if (*opName == "remove" && !detail::jsonPointerExists(nextConfig, path->get<std::string>())) {
-            continue;
+        detail::JsonPath tokens;
+        if (!detail::decodeJsonPointer(path->get_ref<const std::string&>(), tokens)) {
+            return false;
         }
-        if (*opName == "add") {
-            detail::ensureJsonPointerParents(nextConfig, path->get<std::string>());
+        const auto& name = opName->get_ref<const std::string&>();
+        if (name == "add" || name == "replace" || name == "test") {
+            const auto value = op.find("value");
+            if (value == op.end()) {
+                return false;
+            }
+            if (name == "add") {
+                if (!detail::addJsonValue(nextConfig, tokens, *value, growthBudget)) {
+                    return false;
+                }
+            } else {
+                nlohmann::json* target = nullptr;
+                if (detail::findJsonValue(nextConfig, tokens, tokens.size(), target) != detail::PathResult::Found) {
+                    return false;
+                }
+                if (name == "test") {
+                    if (*target != *value) {
+                        return false;
+                    }
+                } else {
+                    *target = *value;
+                }
+            }
+        } else if (name == "remove") {
+            // Existing callers rely on removing an already missing setting being a no-op.
+            if (!detail::removeJsonValue(nextConfig, tokens, true)) {
+                return false;
+            }
+        } else if (name == "copy" || name == "move") {
+            const auto from = op.find("from");
+            detail::JsonPath source;
+            if (from == op.end() || !from->is_string() ||
+                !detail::decodeJsonPointer(from->get_ref<const std::string&>(), source)) {
+                return false;
+            }
+            nlohmann::json* target = nullptr;
+            if (detail::findJsonValue(nextConfig, source, source.size(), target) != detail::PathResult::Found) {
+                return false;
+            }
+            if (name == "move") {
+                if (source == tokens) {
+                    continue;
+                }
+                if (source.size() < tokens.size() && std::equal(source.begin(), source.end(), tokens.begin())) {
+                    return false; // Cannot move a value into its own descendant.
+                }
+            }
+            const auto value = *target;
+            if (name == "move" && !detail::removeJsonValue(nextConfig, source, false)) {
+                return false;
+            }
+            if (!detail::addJsonValue(nextConfig, tokens, value, growthBudget)) {
+                return false;
+            }
+        } else {
+            return false;
         }
-        effectivePatch.push_back(op);
     }
-    if (effectivePatch.empty()) {
-        return true;
+    if (!nextConfig.is_object()) {
+        return false;
     }
-
-    config = nextConfig.patch(effectivePatch);
+    config = std::move(nextConfig);
     return true;
 }
 
