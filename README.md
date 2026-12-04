@@ -385,3 +385,5 @@ plugin UI. Some tests require a local OBS installation; use
 `CICI_OBS_RUNTIME_DIR` to specify its runtime library directory.
 
 OBS end-to-end regression runs must also include the [login regression checklist](tests/login/README.md), including logout and sign-in again, mocked authentication failures, and luma recovery.
+
+GPU rendering and teardown changes must also run the [filter lifecycle and deadlock regression checklist](tests/filterlifecycle/README.md), covering first-frame removal, repeated apply/remove, scene collection switching, and normal OBS shutdown.
