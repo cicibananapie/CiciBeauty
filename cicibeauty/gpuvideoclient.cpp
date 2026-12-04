@@ -106,7 +106,20 @@ struct GpuVideoClient::Pair {
 #error "Unsupported platform"
 #endif
             if (!outputs[i] || gs_texture_get_width(outputs[i]) != width ||
-                gs_texture_get_height(outputs[i]) != height || gs_texture_get_color_format(outputs[i]) != kFormat) {
+                gs_texture_get_height(outputs[i]) != height) {
+                return false;
+            }
+            const auto format = gs_texture_get_color_format(outputs[i]);
+#if CICI_OS_MACOS
+            const bool compatibleFormat = format == kFormat;
+#elif CICI_OS_WINDOWS
+            // OBS distinguishes typeless RGBA resources from MRE's UNORM resources.
+            // Both support the same RGBA8 copy into the local display texture.
+            const bool compatibleFormat = format == GS_RGBA || format == GS_RGBA_UNORM;
+#else
+#error "Unsupported platform"
+#endif
+            if (!compatibleFormat) {
                 return false;
             }
         }

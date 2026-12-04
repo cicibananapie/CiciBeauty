@@ -366,7 +366,7 @@ SHMFrame::Result SHMFrame::acquireWriteUntil(std::span<uint8_t>& frame,
         if (now >= deadline) {
             return Result::TimedOut;
         }
-        std::this_thread::sleep_until(std::min(deadline, now + std::chrono::microseconds(100)));
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::microseconds(100)));
     }
 }
 
@@ -448,7 +448,7 @@ SHMFrame::Result SHMFrame::acquireReadUntil(std::chrono::steady_clock::time_poin
         if (now >= deadline) {
             return Result::TimedOut;
         }
-        std::this_thread::sleep_until(std::min(deadline, now + std::chrono::microseconds(100)));
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::microseconds(100)));
     }
 }
 
