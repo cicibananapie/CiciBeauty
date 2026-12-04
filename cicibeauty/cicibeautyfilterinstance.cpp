@@ -8,6 +8,7 @@
 #include <obs.h>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "cicibeautyapp.h"
@@ -155,16 +156,24 @@ std::u8string CiciBeautyFilterInstance::sourceUuid() const {
 }
 
 void CiciBeautyFilterInstance::detachObsBindings() {
-    std::lock_guard<std::mutex> guard(lifecycleMutex_);
-    const bool wasWorking = working_.exchange(false);
+    std::u8string parentUuid;
+    bool wasWorking;
+    {
+        std::lock_guard<std::mutex> guard(lifecycleMutex_);
+        wasWorking = working_.exchange(false);
+        parentUuid = std::exchange(parentUuid_, std::u8string{});
+    }
+    // Rendering already holds the OBS graphics lock when it reads sourceUuid().
+    // Never hold lifecycleMutex_ while stopping video (which takes that lock),
+    // sending IPC, or disconnecting OBS listeners. Taking the UUID above also
+    // ensures repeated detach calls send instance.destroy at most once.
     video_->stop();
-    if (wasWorking && !parentUuid_.empty()) {
+    if (wasWorking && !parentUuid.empty()) {
         if (auto client = app_->luma()) {
-            client->postMsg(cici::protocol::instanceMessage("instance.destroy", parentUuid_));
+            client->postMsg(cici::protocol::instanceMessage("instance.destroy", parentUuid));
         }
     }
     obsInfo_->unbindSource();
-    parentUuid_.clear();
 }
 
 void CiciBeautyFilterInstance::onCanvasTransformChanged(const ObsInfo::CanvasTransform& transform) {
