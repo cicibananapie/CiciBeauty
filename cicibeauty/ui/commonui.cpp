@@ -13,7 +13,6 @@
 #include <QSlider>
 #include <QLineEdit>
 #include <QSpacerItem>
-#include <QIntValidator>
 #include <QComboBox>
 #include <QFile>
 #include <QTextStream>
@@ -23,6 +22,7 @@
 #include "nlohmann/json.hpp"
 #include "misc.h"
 #include "commonui.h"
+#include "intrangevalidator.h"
 #include "filtermodelhelpers.h"
 #include "marqueebutton.h"
 #include "marqueelabel.h"
@@ -233,7 +233,7 @@ QSlider* createFixWidthSlider(int w/* = 300*/) {
 
 QLineEdit* createEdit() {
     QLineEdit* edit = new QLineEdit;
-    edit->setValidator(new QIntValidator(0, 100, edit));
+    edit->setValidator(new IntRangeValidator(0, 100, edit));
     edit->setFixedSize(36, 24);
     
     return edit;

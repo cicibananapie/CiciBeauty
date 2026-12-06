@@ -106,6 +106,7 @@ set(uicontroller_FILES
         ui/dynamicparamui.cpp
         ui/commonui.h
         ui/commonui.cpp
+        ui/intrangevalidator.h
         ui/solutiontabhelper.h
         ui/assetsmgr.h
         ui/assetsmgr.cpp
@@ -422,6 +423,24 @@ set_target_properties(${TargetName} PROPERTIES CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_I
 endif()
 
 if(CICI_BUILD_TESTS)
+    add_executable(numericedit_tests tests/numericedit_tests.cpp ui/intrangevalidator.h)
+    if(Qt6_FOUND)
+        target_link_libraries(numericedit_tests PRIVATE Qt6::Widgets)
+    else()
+        target_link_libraries(numericedit_tests PRIVATE Qt5::Widgets)
+    endif()
+    cici_apply_debug_symbol_policy(numericedit_tests)
+    add_test(NAME numericedit_tests COMMAND numericedit_tests)
+    set_tests_properties(numericedit_tests PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_PLUGIN_PATH=${QT_PATH}/plugins")
+    if(CICI_OS_WINDOWS)
+        set_tests_properties(numericedit_tests PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${QT_PATH}/bin")
+    elseif(CICI_OS_MACOS)
+        set_tests_properties(numericedit_tests PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+    endif()
+
     if(CICI_OS_MACOS)
         # Integration test: real libobs sources/signals; frontend selection is supplied by the fixture.
         add_executable(obsinfo_tests
