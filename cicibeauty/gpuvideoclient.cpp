@@ -44,6 +44,42 @@ public:
     ObsGraphicsScope(const ObsGraphicsScope&) = delete;
     ObsGraphicsScope& operator=(const ObsGraphicsScope&) = delete;
 };
+
+void drawFilterInput(obs_source_t* filter, uint32_t width, uint32_t height) {
+    struct vec4 clear {};
+    gs_clear(GS_CLEAR_COLOR, &clear, 0, 0);
+    gs_ortho(0, float(width), 0, float(height), -100, 100);
+    gs_blend_state_push();
+    gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+    // Draw the source and the remaining filter chain without re-entering this filter.
+    obs_source_skip_video_filter(filter);
+    gs_blend_state_pop();
+}
+
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
+void drawIntoSharedInput(obs_source_t* filter, gs_texture_t* input, gs_texture_t* previousTarget,
+                         uint32_t width, uint32_t height) {
+    // Mirror gs_texrender_begin/end, using the renderable slot already owned by this writer.
+    auto* previousDepth = gs_get_zstencil_target();
+    const auto previousSpace = gs_get_color_space();
+    gs_viewport_push();
+    gs_projection_push();
+    gs_matrix_push();
+    gs_matrix_identity();
+    gs_set_render_target_with_color_space(input, nullptr, GS_CS_SRGB);
+    gs_set_viewport(0, 0, width, height);
+
+    drawFilterInput(filter, width, height);
+
+    gs_set_render_target_with_color_space(previousTarget, previousDepth, previousSpace);
+    gs_matrix_pop();
+    gs_projection_pop();
+    gs_viewport_pop();
+}
+#else
+#error "Unsupported platform"
+#endif
 } // namespace
 struct GpuVideoClient::Pair {
     SHMFrame input, output;
@@ -190,9 +226,14 @@ void GpuVideoClient::close() {
     }
     current_.reset();
     retired_.clear();
+#if CICI_OS_MACOS
     if (capture_) {
         gs_texrender_destroy(std::exchange(capture_, nullptr));
     }
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
+#endif
     if (displayed_) {
         gs_texture_destroy(std::exchange(displayed_, nullptr));
     }
@@ -377,6 +418,16 @@ void GpuVideoClient::submitInput(obs_source_t* filter, uint32_t w, uint32_t h, u
     if (tick_ == tick && current_->width == w && current_->height == h && transform_ == transform) {
         return;
     }
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
+    auto* previousTarget = gs_get_render_target();
+    // OBS does not expose the active cube face for restoration. Leave that pass intact.
+    if (previousTarget && gs_get_texture_type(previousTarget) != GS_TEXTURE_2D) {
+        return;
+    }
+#else
+#error "Unsupported platform"
+#endif
     tick_ = tick;
     if (current_->width != w || current_->height != h || transform_ != transform) {
         std::span<uint8_t> write;
@@ -421,17 +472,33 @@ void GpuVideoClient::submitInput(obs_source_t* filter, uint32_t w, uint32_t h, u
         }
         current_ = std::move(next);
         transform_ = transform;
+#if CICI_OS_MACOS
         if (capture_) {
             gs_texrender_destroy(std::exchange(capture_, nullptr));
         }
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
+#endif
     }
     std::span<uint8_t> write;
     if (current_->input.acquireWrite(write) == SHMFrame::Result::Success) {
-        bool ok = true;
         const auto slot = current_->nextInput;
+        auto* input = current_->inputs[slot];
 #if CICI_OS_MACOS
+        if (!capture_) {
+            capture_ = gs_texrender_create(kFormat, GS_ZS_NONE);
+        }
+        gs_texrender_reset(capture_);
+        const bool ok = gs_texrender_begin(capture_, w, h);
+        if (ok) {
+            drawFilterInput(filter, w, h);
+            gs_texrender_end(capture_);
+            gs_copy_texture(input, gs_texrender_get_texture(capture_));
+            glFinish(); // publish only after IOSurface writes finish
+        }
 #elif CICI_OS_WINDOWS
-        const auto acquired = gs_texture_acquire_sync(current_->inputs[slot], 0, 0);
+        const auto acquired = gs_texture_acquire_sync(input, 0, 0);
         if (acquired != 0) {
             current_->input.cancelWrite();
             if (acquired == ETIMEDOUT) {
@@ -441,36 +508,11 @@ void GpuVideoClient::submitInput(obs_source_t* filter, uint32_t w, uint32_t h, u
             }
             return;
         }
+        drawIntoSharedInput(filter, input, previousTarget, w, h);
+        const bool ok = gs_texture_release_sync(input, 0) == 0;
 #else
 #error "Unsupported platform"
 #endif
-        if (ok) {
-            if (!capture_) {
-                capture_ = gs_texrender_create(kFormat, GS_ZS_NONE);
-            }
-            gs_texrender_reset(capture_);
-            ok = gs_texrender_begin(capture_, w, h);
-            if (ok) {
-                struct vec4 clear {};
-                gs_clear(GS_CLEAR_COLOR, &clear, 0, 0);
-                gs_ortho(0, float(w), 0, float(h), -100, 100);
-                // This helper handles default/custom/async target drawing and the
-                // remaining filter chain without recursively rendering our filter.
-                gs_blend_state_push();
-                gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-                obs_source_skip_video_filter(filter);
-                gs_blend_state_pop();
-                gs_texrender_end(capture_);
-                gs_copy_texture(current_->inputs[slot], gs_texrender_get_texture(capture_));
-#if CICI_OS_MACOS
-                glFinish(); // publish only after IOSurface writes finish
-#elif CICI_OS_WINDOWS
-                ok = gs_texture_release_sync(current_->inputs[slot], 0) == 0;
-#else
-#error "Unsupported platform"
-#endif
-            }
-        }
         if (ok) {
             GpuMessage m;
             m.backend = kBackend;

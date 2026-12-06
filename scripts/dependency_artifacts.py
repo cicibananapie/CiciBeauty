@@ -16,15 +16,48 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable
+from typing import Iterable, Iterator
 
 
 SCHEMA_VERSION = 2
 SUPPORTED_ARCHIVES = {"zip", "tar.gz", "file"}
 SUPPORTED_PROVIDER = "github_release"
+
+
+def _remove_staging_readonly(func, path, _error) -> None:
+    os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    func(path)
+
+
+@contextmanager
+def temporary_staging_directory(*, prefix: str, dir: Path) -> Iterator[Path]:
+    """Keep the parent's Windows ACL when staged contents become dependencies."""
+    if sys.platform != "win32":
+        with tempfile.TemporaryDirectory(prefix=prefix, dir=dir) as directory:
+            yield Path(directory)
+        return
+
+    # TemporaryDirectory's private Windows ACL survives a same-volume move,
+    # including moves of descendants and files out of the temporary directory.
+    for _ in range(100):
+        directory = Path(dir) / (prefix + uuid.uuid4().hex)
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            continue
+        break
+    else:
+        raise FileExistsError(f"Could not create a staging directory in {dir}")
+    try:
+        yield directory
+    finally:
+        if directory.exists():
+            shutil.rmtree(directory, onerror=_remove_staging_readonly)
 
 
 @dataclass(frozen=True)
@@ -223,7 +256,7 @@ def download_github_release(
         headers={"User-Agent": "CiciBeauty-build", "Accept": "application/octet-stream"},
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
+    with temporary_staging_directory(
         prefix=f".{artifact.name}-download-", dir=destination.parent
     ) as temporary_directory:
         downloaded = Path(temporary_directory) / artifact.asset
@@ -358,6 +391,14 @@ def _validate_tar_members(members: Iterable[tarfile.TarInfo]) -> list[tarfile.Ta
 def _extract_tar(archive_path: Path, destination: Path) -> None:
     with tarfile.open(archive_path, "r:gz") as archive:
         members = _validate_tar_members(archive.getmembers())
+        if sys.platform == "win32":
+            # Older tarfile extraction creates directories with mode 0o700,
+            # which also gives Python 3.13+ a private Windows ACL. Pre-create
+            # validated directories with the destination's inherited ACL.
+            for member in members:
+                if member.isdir():
+                    relative = _safe_archive_path(member.name, field="TAR member path")
+                    destination.joinpath(*relative.parts).mkdir(parents=True, exist_ok=True)
         archive.extractall(destination, members=members)
 
 
@@ -397,7 +438,7 @@ def install_staged_artifacts(
             destination = depends_root.joinpath(*target.destination.parts)
             operations.append((source, destination))
 
-    with tempfile.TemporaryDirectory(
+    with temporary_staging_directory(
         prefix=".dependency-backup-", dir=depends_root.parent
     ) as backup_directory:
         backup_root = Path(backup_directory)
@@ -434,7 +475,7 @@ def install_dependencies(
     for artifact in config.artifacts:
         validate_artifact_ready(artifact)
 
-    with tempfile.TemporaryDirectory(
+    with temporary_staging_directory(
         prefix=".dependency-stage-", dir=project_root
     ) as temporary_directory:
         stage_root = Path(temporary_directory)

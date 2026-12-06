@@ -38,7 +38,12 @@ private:
     uint64_t adapterLuid_ = 0;
     std::unique_ptr<Pair> current_;
     std::vector<std::unique_ptr<Pair>> retired_;
+#if CICI_OS_MACOS
     gs_texrender_t* capture_ = nullptr;
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
+#endif
     gs_texture_t* displayed_ = nullptr;
     uint64_t sequence_ = 0, tick_ = 0;
     uint32_t transform_ = 0;
