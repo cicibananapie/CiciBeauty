@@ -29,6 +29,7 @@ class UpdateDialog: public QDialog {
     Q_OBJECT
 public:
     typedef std::vector<std::pair<std::u8string, std::u8string>> Feature;
+    enum class Purpose { Update, Notice };
     
     explicit UpdateDialog(GlobalModel *app, QWidget *parent = nullptr);
     
@@ -38,10 +39,11 @@ public:
     void setUpdateType(UpdateType type) {type_ = type;}
     UpdateType updateType() const {return type_;}
     //first:text, second:image
-    void setupUI(const Feature& features);
+    void setupUI(const Feature& features, Purpose purpose = Purpose::Update);
     void setProgress(int p);
     void setCancelling();
     void setUpdateFinishResult(bool suc);
+    void startNoticeCountdown();
     
 signals:
     void contentReady();
@@ -77,6 +79,7 @@ private:
     std::map<std::u8string, QPointer<RemoteImageStatus>> remoteImages_;
     Feature features_;
     bool contentFinalized_ = false;
+    Purpose purpose_ = Purpose::Update;
     UpdateType type_ = UpdateType::NoNeedUpdate;
     std::u8string newVersion_;
 };

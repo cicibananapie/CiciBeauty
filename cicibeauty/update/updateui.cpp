@@ -5,6 +5,7 @@
 #include "updateui.h"
 
 #include <filesystem>
+#include <memory>
 
 #include <QLabel>
 #include <QPixmap>
@@ -32,6 +33,7 @@ constexpr int kUpdateDialogHeight = 400;
 constexpr int kUpdateDialogMargin = 12;
 constexpr int kUpdateImageWaitTimeoutMs = 30 * 1000;
 constexpr int kCarouselIntervalMs = 3 * 1000;
+constexpr int kNoticeCountdownSeconds = 5;
 
 } // namespace
 
@@ -46,8 +48,9 @@ void UpdateDialog::setNewVersion(const std::u8string& version) {
     setWindowTitle(tr("Update Cici Beauty to %1").arg(from_u8(newVersion_)));
 }
 
-void UpdateDialog::setupUI(const Feature& features) {
-    assert(type_ == UpdateType::ForceUpdate
+void UpdateDialog::setupUI(const Feature& features, Purpose purpose) {
+    purpose_ = purpose;
+    assert(purpose_ == Purpose::Notice || type_ == UpdateType::ForceUpdate
            ||type_ == UpdateType::PromptedBackgroundUpdate
            ||type_ == UpdateType::PromptedForegroundUpdate);
     
@@ -57,7 +60,29 @@ void UpdateDialog::setupUI(const Feature& features) {
 
     features_ = features;
     setupBaseUI();
+    if (purpose_ == Purpose::Notice) {
+        setWindowTitle(tr("Cici Beauty updated to %1").arg(from_u8(newVersion_)));
+        secondaryBtn_->hide();
+        QObject::disconnect(primaryBtnConnection_);
+        connect(primaryBtn_, &QPushButton::clicked, this, &QDialog::accept);
+    }
     beginImagePreparation();
+}
+
+void UpdateDialog::startNoticeCountdown() {
+    auto* timer = new QTimer(this);
+    auto remaining = std::make_shared<int>(kNoticeCountdownSeconds);
+    primaryBtn_->setText(tr("Got it (%1s)").arg(*remaining));
+    connect(timer, &QTimer::timeout, this, [this, timer, remaining]() {
+        --*remaining;
+        if (*remaining == 0) {
+            timer->stop();
+            accept();
+            return;
+        }
+        primaryBtn_->setText(tr("Got it (%1s)").arg(*remaining));
+    });
+    timer->start(1000);
 }
 
 void UpdateDialog::setupBaseUI() {
@@ -268,7 +293,7 @@ void UpdateDialog::setUpdateFinishResult(bool suc) {
 }
 
 void UpdateDialog::keyPressEvent(QKeyEvent *event) {
-	if (event->key() == Qt::Key_Escape) {
+	if (purpose_ != Purpose::Notice && event->key() == Qt::Key_Escape) {
 		event->accept();
 		return;
     }
@@ -277,7 +302,9 @@ void UpdateDialog::keyPressEvent(QKeyEvent *event) {
 }
 
 void UpdateDialog::closeEvent(QCloseEvent *event) {
-	if (event->spontaneous()) {
+	if (purpose_ == Purpose::Notice) {
+        QDialog::closeEvent(event);
+    } else if (event->spontaneous()) {
 		event->ignore();
 	} else {
 		event->accept();

@@ -2120,6 +2120,14 @@ All CiciBeauty parameters and custom presets for this source will be reset. Favo
 <context>
     <name>UpdateDialog</name>
     <message>
+        <source>Cici Beauty updated to %1</source>
+        <translation>Cici Beauty updated to %1</translation>
+    </message>
+    <message>
+        <source>Got it (%1s)</source>
+        <translation>Got it (%1s)</translation>
+    </message>
+    <message>
         <location filename="../../update/updateui.cpp" line="35"/>
         <source>Update Cici Beauty</source>
         <translation>Update Cici Beauty</translation>

@@ -83,6 +83,10 @@ UpdateClient::UpdateClient(GlobalModel *app) : app_(app) {
 }
 
 UpdateClient::~UpdateClient() {
+    if (noticeDlg_ != nullptr) {
+        disconnect(noticeDlg_, nullptr, this, nullptr);
+        delete noticeDlg_;
+    }
     ipc_->removeCallback(this);
     delete ipc_;
     ipc_ = nullptr;
@@ -154,6 +158,7 @@ void UpdateClient::onConnected() {
 
 void UpdateClient::onClosed() {
     LogInfo<<logEnd;
+    pendingUpdateInfo_.reset();
     if (!checkResultReported_) {
         checkResultReported_ = true;
         reportUpdateCheckResult(app_, UpdateCheckResult::Failed,
@@ -191,10 +196,47 @@ void UpdateClient::onIPCMsg(const BinaryStream& rawMsg) {
         msg.fromBinary(rawMsg);
         handleUpdateFinishMsg(msg);
     }
+    else if (id == kMsgUpdateNotice) {
+        UpdateNoticeMsg msg;
+        if (msg.fromBinary(rawMsg)) {
+            handleUpdateNoticeMsg(msg);
+        }
+    }
+}
+
+void UpdateClient::handleUpdateNoticeMsg(const UpdateNoticeMsg& msg) {
+    auto* dialog = new UpdateDialog(app_, reinterpret_cast<QWidget*>(obs_frontend_get_main_window()));
+    noticeDlg_ = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::NonModal);
+    dialog->setNewVersion(msg.version());
+    connect(dialog, &QDialog::finished, this, [this](int) {
+        noticeDlg_ = nullptr;
+        if (pendingUpdateInfo_) {
+            auto info = std::move(*pendingUpdateInfo_);
+            pendingUpdateInfo_.reset();
+            handleUpdateInfoMsg(info);
+        }
+    });
+    connect(dialog, &UpdateDialog::contentReady, this, [dialog]() {
+        dialog->show();
+        dialog->startNoticeCountdown();
+    });
+    UpdateDialog::Feature features;
+    for (const auto& item : msg.description_) {
+        features.emplace_back(item.text(), item.image());
+    }
+    dialog->setupUI(features, UpdateDialog::Purpose::Notice);
 }
 
 void UpdateClient::handleUpdateInfoMsg(const UpdateInfoMsg& msg) {
     LogInfo << "type=" << msg.type_ << logEnd;
+    if (noticeDlg_ != nullptr
+        && (msg.type_ == UpdateType::PromptedForegroundUpdate
+            || msg.type_ == UpdateType::PromptedBackgroundUpdate)) {
+        pendingUpdateInfo_ = msg;
+        return;
+    }
     targetVersion_ = msg.version();
     activeUpdateType_ = msg.type_;
     updateAttempt_ = 0;

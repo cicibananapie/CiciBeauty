@@ -101,6 +101,7 @@ struct CancelUpdateMsg: public StartUpdateMsg {
 const uint32_t kMsgUpdateInfo = 1100;
 const uint32_t kMsgUpdateProgress = 1101;
 const uint32_t kMsgUpdateFinished = 1102;
+const uint32_t kMsgUpdateNotice = 1103;
 
 struct UpdateInfoMsg:public IPCMessage {
     struct Description {
@@ -158,6 +159,10 @@ struct UpdateInfoMsg:public IPCMessage {
         
         return bin.pop(description_);
     }
+};
+
+struct UpdateNoticeMsg: public UpdateInfoMsg {
+    uint32_t id() const override {return kMsgUpdateNotice;}
 };
 
 struct UpdateProgressMsg:public IPCMessage {

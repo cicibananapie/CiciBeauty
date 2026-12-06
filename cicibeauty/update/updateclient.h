@@ -4,6 +4,7 @@
 
 #pragma once
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <QObject>
@@ -32,6 +33,7 @@ public:
     
 private:
     void handleUpdateInfoMsg(const UpdateInfoMsg& msg);
+    void handleUpdateNoticeMsg(const UpdateNoticeMsg& msg);
     void handleUpdateProgressMsg(const UpdateProgressMsg& msg);
     void handleUpdateFinishMsg(const UpdateFinishedMsg& msg);
     void destroyUI(int v);
@@ -52,6 +54,8 @@ private:
     IPCServer* ipc_ = nullptr;
     GlobalModel *app_ = nullptr;
     QPointer<UpdateDialog> dlg_;
+    QPointer<UpdateDialog> noticeDlg_;
+    std::optional<UpdateInfoMsg> pendingUpdateInfo_;
     bool updateInProgress_ = false;
     bool cancelPending_ = false;
     UpdateType activeUpdateType_ = UpdateType::NoNeedUpdate;
