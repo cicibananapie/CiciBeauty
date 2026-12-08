@@ -40,6 +40,12 @@ class RuntimePackageTests(unittest.TestCase):
             file = self.runtime / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b"private-runtime")
+        self.lens_icons = {f"{effect_id}.png": f"runtime-lens-icon-{effect_id}".encode("ascii")
+                           for effect_id in (1011, 1012, 1013, 1014)}
+        icons = self.runtime / "slot/Resources/effecticons"
+        icons.mkdir()
+        for name, content in self.lens_icons.items():
+            (icons / name).write_bytes(content)
 
     def validate(self, **kwargs):
         return validate_runtime(self.runtime, **dict(
@@ -126,6 +132,8 @@ class RuntimePackageTests(unittest.TestCase):
             self.assertEqual(update.read("platforms/qwindows.dll"), b"public-qt")
             self.assertNotIn("slot/cicibeauty.dll", update.namelist())
             self.assertIn("Resources/LICENSES/GPL-2.0-or-later.txt", update.namelist())
+            for name, content in self.lens_icons.items():
+                self.assertEqual(update.read(f"Resources/effecticons/{name}"), content)
         setup = products[1].read_bytes()
         _, _, offset, size = struct.unpack("<24sIQQ", setup[-44:])
         with zipfile.ZipFile(io.BytesIO(setup[offset:offset + size])) as payload:
@@ -144,6 +152,10 @@ class RuntimePackageTests(unittest.TestCase):
             file.write_bytes(b"current-local-build")
         library = contents / "Frameworks/libcrypto.3.dylib"
         library.chmod(0o444)
+        icons = contents / "Resources/effecticons"
+        icons.mkdir(parents=True)
+        for name, content in self.lens_icons.items():
+            (icons / name).write_bytes(content)
         args = SimpleNamespace(output_dir=self.root / "output", runtime_root=self.runtime,
                                local_bundle_root=bundle_root, version="1.2.3", config="Debug",
                                channel_id="test", official=False, build_dir=self.root / "build",
@@ -170,6 +182,8 @@ class RuntimePackageTests(unittest.TestCase):
         self.assertEqual(b"current-local-build", library.read_bytes())
         self.assertEqual(0o444, library.stat().st_mode & 0o777)
         self.assertTrue((contents / "Resources/cicilogo.png").is_file())
+        for name, content in self.lens_icons.items():
+            self.assertEqual((icons / name).read_bytes(), content)
 
 
 if __name__ == "__main__":
