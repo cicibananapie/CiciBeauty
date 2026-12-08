@@ -166,7 +166,8 @@ def run_prepared(args, *, open_ide: bool = True) -> None:
         if sys.platform == "darwin":
             subprocess.run(["open", str(project)], check=True)
         else:
-            os.startfile(project)
+            from windows.visual_studio import open_solution
+            open_solution(project)
 
 
 if __name__ == "__main__":

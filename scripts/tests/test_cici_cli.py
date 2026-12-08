@@ -8,6 +8,7 @@ import sys
 import json
 import tempfile
 import unittest
+import urllib.request  # Load native proxy support before tests override sys.platform.
 from pathlib import Path
 from unittest import mock
 
@@ -198,6 +199,19 @@ class BuildWorkflowTests(unittest.TestCase):
         assemble.assert_called_once()
         deploy.assert_called_once()
 
+    def test_windows_ide_uses_shared_solution_open_check_after_deployment(self):
+        with mock.patch("cici.sys.platform", "win32"):
+            args = cici.create_parser().parse_args(["dev", "--ide", "--version", "1.2.3"])
+            operations = []
+            with mock.patch("cici.build", side_effect=lambda _: operations.append("build") or self.runtime), mock.patch(
+                "package.assemble", side_effect=lambda *_: operations.append("assemble")
+            ), mock.patch("cici.deploy_local", side_effect=lambda _: operations.append("deploy")), mock.patch(
+                "windows.visual_studio.open_solution", side_effect=lambda _: operations.append("open-check")
+            ) as open_solution:
+                cici.run_prepared(args)
+            self.assertEqual(["build", "assemble", "deploy", "open-check"], operations)
+            open_solution.assert_called_once_with(cici.ROOT / "build/cicibeauty.sln")
+
     def test_ide_compiles_both_plugin_targets(self):
         args = cici.create_parser().parse_args(["dev", "--ide", "--version", "1.2.3"])
         with mock.patch("cici.subprocess.run") as run:
@@ -225,7 +239,7 @@ class BuildWorkflowTests(unittest.TestCase):
         ), mock.patch("cici.run_streaming_shell") as run:
             cici.build(args)
         command = run.call_args.args[0]
-        self.assertIn('"custom/VsDevCmd.bat" && ', command)
+        self.assertIn(f'"{Path("custom/VsDevCmd.bat")}" && ', command)
         self.assertIn("--target cicibeauty cicibeautyStub", command)
 
 
