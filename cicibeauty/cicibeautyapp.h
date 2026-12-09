@@ -135,6 +135,8 @@ private:
     void scheduleCiciFilterChanged(const std::u8string& sourceUuid);
 
     static void onFrontendEventCallback(enum obs_frontend_event event, void* private_data);
+    static void onSourceRemoved(void* data, calldata_t* calldata);
+    void stopRemovedSourceGuard();
     void onFrontendEvent(enum obs_frontend_event event);
 
 private:    //ICiciBeautyPlugin
@@ -170,6 +172,7 @@ private:
     std::unique_ptr<EffectCatalog> effectCatalog_;
     std::unique_ptr<SubscriptionController> subscriptionController_;
     QPointer<LoginWidget> loginWidget_;
+    QObject* removedSourceGuard_ = nullptr;
 
     std::vector<std::unique_ptr<CiciBeautyFilterInstance>> filters_;
     std::vector<IFilterModelChangeObserver *> filterModelChangeObservers_;

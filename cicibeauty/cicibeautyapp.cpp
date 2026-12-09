@@ -26,6 +26,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QThread>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #if CICI_OS_MACOS
@@ -1284,8 +1285,33 @@ void CiciBeautyApp::onFrontendEventCallback(enum obs_frontend_event event, void*
     app->onFrontendEvent(event);
 }
 
+void CiciBeautyApp::onSourceRemoved(void* data, calldata_t* calldata) {
+    auto* app = static_cast<CiciBeautyApp*>(data);
+    auto* source = static_cast<obs_source_t*>(calldata_ptr(calldata, "source"));
+    auto* retained = obs_source_get_ref(source);
+    if (retained == nullptr) {
+        return;
+    }
+
+    std::shared_ptr<obs_source_t> sourceRef(retained, obs_source_release);
+    QObject* guard = app->removedSourceGuard_;
+    QMetaObject::invokeMethod(guard, [guard, sourceRef]() {
+        QTimer::singleShot(5000, Qt::PreciseTimer, guard, [sourceRef]() {});
+    }, Qt::QueuedConnection);
+}
+
+void CiciBeautyApp::stopRemovedSourceGuard() {
+    if (removedSourceGuard_ == nullptr) {
+        return;
+    }
+    signal_handler_disconnect(obs_get_signal_handler(), "source_remove", onSourceRemoved, this);
+    delete removedSourceGuard_;
+    removedSourceGuard_ = nullptr;
+}
+
 void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
     if (event == OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN) {
+        stopRemovedSourceGuard();
         stopObsCallbackThreadLogging();
     } else if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING) {
         addToolMenuItem();
@@ -1304,6 +1330,7 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
     } else if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP ||
                event == OBS_FRONTEND_EVENT_EXIT) {
         if (event == OBS_FRONTEND_EVENT_EXIT) {
+            stopRemovedSourceGuard();
             lumaStopRequested_ = true;
         }
         for (const auto& instance : filters_) {
@@ -1313,6 +1340,8 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
 }
 
 bool CiciBeautyApp::onLoad() {
+    removedSourceGuard_ = new QObject(this);
+    signal_handler_connect(obs_get_signal_handler(), "source_remove", onSourceRemoved, this);
     obs_register_source(&ciciFilterInfo2);
     startGlobalServices();
     LogInfo << "CiciBeautyApp2 loaded" << logEnd;
@@ -1321,6 +1350,9 @@ bool CiciBeautyApp::onLoad() {
 
 void CiciBeautyApp::onUnLoad() {
     LogInfo << "CiciBeautyApp2 unloaded" << logEnd;
+    if (removedSourceGuard_ != nullptr) {
+        LogError << "Removed source guard was not stopped before unload" << logEnd;
+    }
     stopGlobalServices();
 }
 
