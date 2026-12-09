@@ -212,6 +212,23 @@ void testDeferredSceneBinding() {
     require(info.canvasTransform().rotation_ == ObsInfo::Rotate_90, "deferred scene binding failed");
 }
 
+void testArbitraryRotationFallsBackToZero() {
+    Fixture f;
+    obs_sceneitem_set_rot(f.firstA, 10.0f);
+    ObsInfo info;
+    info.bindSource(f.a);
+    require(info.canvasTransform().rotation_ == ObsInfo::Rotate_0,
+            "initial arbitrary rotation did not fall back to zero");
+
+    obs_sceneitem_set_rot(f.firstA, 90.0f);
+    require(info.canvasTransform().rotation_ == ObsInfo::Rotate_90,
+            "orthogonal rotation no longer reaches the engine");
+
+    obs_sceneitem_set_rot(f.firstA, 100.0f);
+    require(info.canvasTransform().rotation_ == ObsInfo::Rotate_0,
+            "updated arbitrary rotation did not fall back to zero");
+}
+
 } // namespace
 
 // Supply only the frontend selection and device metadata. Subscriptions, scenes,
@@ -280,7 +297,8 @@ int main(int argc, char** argv) {
         testSceneSwitchAndDisconnect();
         testUnbindRebindAndDestruction();
         testDeferredSceneBinding();
-        std::cout << "ObsInfo tests passed (4 scenarios)\n";
+        testArbitraryRotationFallsBackToZero();
+        std::cout << "ObsInfo tests passed (5 scenarios)\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         result = 1;

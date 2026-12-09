@@ -69,7 +69,6 @@ ObsInfo::RotationType toRotationType(float angle) {
         return ObsInfo::Rotate_270;
     }
 
-    assert(false);
     return ObsInfo::Rotate_0;
 }
 
