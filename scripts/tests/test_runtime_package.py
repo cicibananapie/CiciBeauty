@@ -185,6 +185,65 @@ class RuntimePackageTests(unittest.TestCase):
         for name, content in self.lens_icons.items():
             self.assertEqual((icons / name).read_bytes(), content)
 
+    def _official_windows_inputs(self):
+        self.manifest.update(configuration="Release", official_build=True)
+        (self.runtime / "runtime-manifest.json").write_text(json.dumps(self.manifest))
+        binaries = self.root / "official-binaries"
+        binaries.mkdir()
+        for name in ("cicibeauty.dll", "cicibeautyStub.dll"):
+            (binaries / name).write_bytes(b"rebuilt-plugin")
+        dependencies = self.root / "official-dependencies"
+        (dependencies / "vcrt").mkdir(parents=True)
+        (dependencies / "vcrt/VC_redist.x64.exe").write_bytes(b"redist")
+        (dependencies / "obsQT/plugins/platforms").mkdir(parents=True)
+        (dependencies / "obsQT/plugins/platforms/qwindows.dll").write_bytes(b"qt-platform")
+        build = self.root / "official-build"
+        build.mkdir()
+        (build / "CMakeCache.txt").write_text(f"CICI_DEPENDENCIES_DIR:PATH={dependencies}\n")
+        args = SimpleNamespace(output_dir=self.root / "official-output", runtime_root=self.runtime,
+                               version="1.2.3", config="Release", channel_id="test", official=True,
+                               build_dir=build, stage_dir=None, build_id="test-build")
+        return args, binaries
+
+    def test_official_windows_checks_payload_before_archiving_and_setup_after_signing(self):
+        args, binaries = self._official_windows_inputs()
+        events = []
+        signing = SimpleNamespace(
+            batch_sign_files=lambda files: events.append(("sign-payload", [Path(f).name for f in files])),
+            sign_single_file=lambda file: events.append(("sign-setup", Path(file).name)),
+            verify_signed_files=lambda files: events.append(("verify", [Path(f).name for f in files])),
+        )
+        import package
+        original_zip = package.zip_tree
+        def zip_and_record(source, target):
+            events.append(("zip", target.name))
+            original_zip(source, target)
+        with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), mock.patch.dict(sys.modules, {"codesign": signing}), mock.patch("package.zip_tree", side_effect=zip_and_record):
+            assemble(args, binaries)
+        self.assertEqual(["sign-payload", "verify", "zip", "zip", "sign-setup", "verify"], [x[0] for x in events])
+        for name in ("cicibeauty.dll", "cicibeautyStub.dll", "ciciluma.dll", "cicirunner.exe", "uninstall.exe", "qwindows.dll", "VC_redist.x64.exe"):
+            self.assertIn(name, events[1][1])
+        self.assertEqual([events[4][1]], events[5][1])
+
+    def test_missing_payload_timestamp_blocks_archives_and_setup(self):
+        args, binaries = self._official_windows_inputs()
+        signing = SimpleNamespace(batch_sign_files=mock.Mock(), sign_single_file=mock.Mock(),
+                                  verify_signed_files=mock.Mock(side_effect=RuntimeError("missing timestamp")))
+        with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), mock.patch.dict(sys.modules, {"codesign": signing}), mock.patch("package.zip_tree") as archive:
+            with self.assertRaisesRegex(RuntimeError, "missing timestamp"):
+                assemble(args, binaries)
+        archive.assert_not_called()
+        signing.sign_single_file.assert_not_called()
+
+    def test_missing_setup_timestamp_blocks_package_success(self):
+        args, binaries = self._official_windows_inputs()
+        signing = SimpleNamespace(batch_sign_files=mock.Mock(), sign_single_file=mock.Mock(),
+                                  verify_signed_files=mock.Mock(side_effect=[None, RuntimeError("setup missing timestamp")]))
+        with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), mock.patch.dict(sys.modules, {"codesign": signing}):
+            with self.assertRaisesRegex(RuntimeError, "setup missing timestamp"):
+                assemble(args, binaries)
+        signing.sign_single_file.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -18,7 +18,7 @@ import symbols_utils as symbols
 
 class SymbolArchiveTests(unittest.TestCase):
     def test_windows_drive_selection_excludes_non_fixed_drives(self):
-        with mock.patch.object(symbols.ctypes, "windll", create=True) as windll:
+        with mock.patch.object(symbols._build_utils.ctypes, "windll", create=True) as windll:
             windll.kernel32.GetDriveTypeW.side_effect = lambda drive: {
                 "C:\\": 3, "E:\\": 2, "F:\\": 4, "G:\\": 5, "H:\\": 3,
             }.get(drive, 1)

@@ -223,8 +223,14 @@ def assemble(args, binaries: Path) -> list[Path]:
             copy(ROOT / "cicibase/THIRD_PARTY_NOTICES.md", slot / "Resources" / "THIRD_PARTY_NOTICES.md")
             if args.official:
                 sys.path.insert(0, str(ROOT / "scripts" / "windows"))
-                from codesign import batch_sign_files, sign_single_file
+                from codesign import batch_sign_files, sign_single_file, verify_signed_files
                 batch_sign_files([str(slot / name) for name in ("cicibeauty.dll", "cicibeautyStub.dll")])
+                # Check the complete payload, including the imported runtime,
+                # Qt platform plugins and redist, before creating either archive.
+                verify_signed_files([
+                    str(file) for file in sorted(payload.rglob("*"))
+                    if file.is_file() and file.suffix.lower() in {".dll", ".exe"}
+                ])
             update = output / f"cicibeauty{args.version}{suffix}.zip"
             zip_tree(slot, update)
             payload_zip = stage / "payload.zip"
@@ -233,6 +239,7 @@ def assemble(args, binaries: Path) -> list[Path]:
             write_windows_setup(runtime / "installer" / "ciciinstaller.exe", payload_zip, setup)
             if args.official:
                 sign_single_file(str(setup))
+                verify_signed_files([str(setup)])
             products = [update, setup]
             if args.stage_dir:
                 copy(slot, args.stage_dir.resolve())

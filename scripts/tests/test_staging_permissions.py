@@ -19,42 +19,16 @@ from unittest import mock
 
 from scripts import dependency_artifacts as deps
 from scripts.tests.test_pull_depends import artifact_config, digest, write_config
+from scripts.tests.staging_support import InheritedAclAssertions
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows ACL regression tests")
-class StagingPermissionsTests(unittest.TestCase):
+class StagingPermissionsTests(InheritedAclAssertions, unittest.TestCase):
     def setUp(self):
         # Do not hide the regression by giving the fixture a private temp ACL.
         self.root = Path(tempfile.gettempdir()) / ("cici-acl-test-" + uuid.uuid4().hex)
         self.root.mkdir()
         self.addCleanup(shutil.rmtree, self.root)
-
-    def assert_inherited_acl(self, *paths):
-        import ctypes
-        from ctypes import wintypes
-
-        security = ctypes.WinDLL("advapi32", use_last_error=True)
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        security.GetNamedSecurityInfoW.argtypes = [
-            wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD,
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-            ctypes.POINTER(ctypes.c_void_p),
-        ]
-        security.GetSecurityDescriptorControl.argtypes = [
-            ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD),
-        ]
-        kernel.LocalFree.argtypes = [ctypes.c_void_p]
-        for path in paths:
-            descriptor = ctypes.c_void_p()
-            self.assertEqual(0, security.GetNamedSecurityInfoW(
-                str(path), 1, 4, None, None, None, None, ctypes.byref(descriptor)), str(path))
-            try:
-                control, revision = wintypes.WORD(), wintypes.DWORD()
-                self.assertTrue(security.GetSecurityDescriptorControl(
-                    descriptor, ctypes.byref(control), ctypes.byref(revision)))
-                self.assertFalse(control.value & 0x1000, f"Private ACL retained on {path}")
-            finally:
-                kernel.LocalFree(descriptor)
 
     def test_download_and_install_zip_and_tar_keep_inherited_acl(self):
         for archive_type in ("zip", "tar.gz"):
@@ -148,7 +122,7 @@ class StagingPlatformTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as parent:
             with (
                 mock.patch.object(deps.sys, "platform", "darwin"),
-                mock.patch.object(deps.tempfile, "TemporaryDirectory",
+                mock.patch.object(deps._build_utils.tempfile, "TemporaryDirectory",
                                   wraps=tempfile.TemporaryDirectory) as temporary,
             ):
                 with deps.temporary_staging_directory(prefix="stage-", dir=Path(parent)) as root:

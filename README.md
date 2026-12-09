@@ -327,7 +327,9 @@ signing environment:
 
 - macOS requires a valid Developer ID Application signing identity and
   notarization configuration.
-- Windows requires the signing tools and their local credentials.
+- Windows requires SignTool, the hardware-token minidriver, and the signing
+  certificate. Enter the token PIN in the Windows smart-card dialog; see
+  [Windows code signing](scripts/windows/CODESIGN.md) for certificate selection.
 
 Official plugin builds require a clean worktree and HEAD at the tag for the
 corresponding platform and version:

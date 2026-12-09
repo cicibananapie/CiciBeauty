@@ -98,18 +98,20 @@ class BuildWorkflowTests(unittest.TestCase):
                                        ("commit", " M source.cpp", False)):
             with self.subTest(head=head, status=status), mock.patch(
                 "cici.subprocess.run",
-                side_effect=[mock.Mock(stdout="commit"), mock.Mock(stdout=head), mock.Mock(stdout=status)],
+                side_effect=[mock.Mock(stdout=head), mock.Mock(stdout="commit"), mock.Mock(stdout=status)],
             ) as git:
                 if succeeds:
                     cici.validate_official_source("1.2.3")
                 else:
                     with self.assertRaises(ValueError):
                         cici.validate_official_source("1.2.3")
-                self.assertIn("refs/tags/macos_1.2.3^{commit}", git.call_args_list[0].args[0])
+                self.assertIn("refs/tags/macos_1.2.3^{commit}", git.call_args_list[1].args[0])
 
     def test_missing_official_tag_is_rejected(self):
         import subprocess
-        with mock.patch("cici.subprocess.run", side_effect=subprocess.CalledProcessError(1, "git")):
+        with mock.patch("cici.subprocess.run", side_effect=[
+            mock.Mock(stdout="commit"), subprocess.CalledProcessError(1, "git")
+        ]):
             with self.assertRaisesRegex(ValueError, "does not exist"):
                 cici.validate_official_source("1.2.3")
 

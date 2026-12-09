@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import http.client
 import json
 import os
@@ -12,52 +11,27 @@ import shutil
 import stat
 import sys
 import tarfile
-import tempfile
 import time
 import urllib.parse
 import urllib.request
-import uuid
 import zipfile
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Iterator
+from typing import Iterable
+
+if __package__:
+    from . import build_utils as _build_utils
+else:
+    import build_utils as _build_utils
+
+_remove_staging_readonly = _build_utils.remove_readonly
+temporary_staging_directory = _build_utils.temporary_staging_directory
+sha256_file = _build_utils.sha256_file
 
 
 SCHEMA_VERSION = 2
 SUPPORTED_ARCHIVES = {"zip", "tar.gz", "file"}
 SUPPORTED_PROVIDER = "github_release"
-
-
-def _remove_staging_readonly(func, path, _error) -> None:
-    os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
-    func(path)
-
-
-@contextmanager
-def temporary_staging_directory(*, prefix: str, dir: Path) -> Iterator[Path]:
-    """Keep the parent's Windows ACL when staged contents become dependencies."""
-    if sys.platform != "win32":
-        with tempfile.TemporaryDirectory(prefix=prefix, dir=dir) as directory:
-            yield Path(directory)
-        return
-
-    # TemporaryDirectory's private Windows ACL survives a same-volume move,
-    # including moves of descendants and files out of the temporary directory.
-    for _ in range(100):
-        directory = Path(dir) / (prefix + uuid.uuid4().hex)
-        try:
-            directory.mkdir()
-        except FileExistsError:
-            continue
-        break
-    else:
-        raise FileExistsError(f"Could not create a staging directory in {dir}")
-    try:
-        yield directory
-    finally:
-        if directory.exists():
-            shutil.rmtree(directory, onerror=_remove_staging_readonly)
 
 
 @dataclass(frozen=True)
@@ -223,14 +197,6 @@ def validate_artifact_ready(artifact: Artifact) -> None:
             f"artifact {artifact.name!r} sha256 {detail}; "
             "publish the immutable asset and update its SHA-256 before building"
         )
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def default_cache_root() -> Path:

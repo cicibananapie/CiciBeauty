@@ -4,53 +4,28 @@
 
 from __future__ import annotations
 
-import ctypes
-import hashlib
 import json
 import os
 import re
 import shutil
-import string
 import sys
 import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
 
+if __package__:
+    from . import build_utils as _build_utils
+else:
+    import build_utils as _build_utils
+
 
 def _windows_fixed_drives() -> list[Path]:
-    get_drive_type = ctypes.windll.kernel32.GetDriveTypeW
-    get_drive_type.argtypes = [ctypes.c_wchar_p]
-    get_drive_type.restype = ctypes.c_uint
-    # DRIVE_FIXED excludes removable, optical, network and unavailable drives.
-    return [
-        Path(f"{letter}:/")
-        for letter in string.ascii_uppercase
-        if get_drive_type(f"{letter}:\\") == 3
-    ]
+    return _build_utils.windows_fixed_drives()
 
 
 def _windows_symbol_storage_root() -> Path:
-    candidates = []
-    for drive in _windows_fixed_drives():
-        try:
-            candidates.append((shutil.disk_usage(drive).free, drive))
-        except OSError:
-            continue
-    for _, drive in sorted(candidates, key=lambda item: item[0], reverse=True):
-        root = drive / "CiciSymbols"
-        try:
-            root.mkdir(exist_ok=True)
-            with tempfile.TemporaryFile(dir=root) as probe:
-                probe.write(b"\0")
-                probe.flush()
-        except OSError:
-            continue
-        return root
-    raise OSError(
-        "No writable fixed drive is available for CiciSymbols. "
-        "Set CICI_SYMBOL_ROOT to a writable symbol storage directory."
-    )
+    return _build_utils.windows_symbol_storage_root(_windows_fixed_drives())
 
 
 def default_symbol_storage_root() -> Path:
@@ -72,11 +47,7 @@ def validate_pdb_output_root(root: Path) -> None:
 
 
 def file_record(path: Path, relative: str) -> dict:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
-    return {"path": relative, "size": path.stat().st_size, "sha256": digest.hexdigest()}
+    return {"path": relative, "size": path.stat().st_size, "sha256": _build_utils.sha256_file(path)}
 
 
 def dwarf_uuids(path: Path) -> set[tuple[str, str]]:

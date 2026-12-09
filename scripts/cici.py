@@ -19,6 +19,8 @@ from pathlib import Path
 from build_common import CMakeBuildRequest, deploy_local, find_vs_environment, run_streaming_shell
 from symbols_utils import default_symbol_storage_root, validate_pdb_output_root
 
+import build_utils as _build_utils
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -112,19 +114,8 @@ def run(args, *, open_ide: bool = True) -> None:
 
 def validate_official_source(version: str) -> None:
     tag = f"{'macos' if sys.platform == 'darwin' else 'windows'}_{version}"
-
-    def git(*arguments):
-        return subprocess.run(["git", "-C", str(ROOT), *arguments],
-                              check=True, capture_output=True, text=True).stdout.strip()
-
-    try:
-        tagged_commit = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
-    except subprocess.CalledProcessError as error:
-        raise ValueError(f"Plugin tag {tag!r} does not exist") from error
-    if git("rev-parse", "HEAD") != tagged_commit:
-        raise ValueError(f"Plugin HEAD does not match required tag {tag!r}")
-    if git("status", "--porcelain", "--untracked-files=all"):
-        raise ValueError("Official plugin builds require a clean worktree")
+    _build_utils.require_git_tag(ROOT, tag, "Plugin")
+    _build_utils.require_clean_worktree(ROOT, "Official plugin")
 
 
 def run_prepared(args, *, open_ide: bool = True) -> None:
