@@ -633,9 +633,9 @@ void AIEffectController::json2Me(const nlohmann::json& j) {
     const auto empty = nlohmann::json::object();
     const auto& source = j.is_object() ? j : empty;
 
-    bool b = source.value("enableSound", false);
+    bool b = JsonUtility::boolAt(source, u8"enableSound", false);
     enableAudio_->setCheckState(b?Qt::Checked:Qt::Unchecked);
-    uint32_t selected = source.value("selected", kFavoriteCategoryId);
+    uint32_t selected = JsonUtility::uintAt(source, u8"selected", kFavoriteCategoryId);
     QWidget* selectedPage = favoritesPage_;
     for (auto* category : categories_) {
         if (selected == category->id()) {
