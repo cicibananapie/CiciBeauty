@@ -1073,12 +1073,14 @@ void BodyShapingSettingController::onTabBarClicked(int index) {
 
 void BodyShapingSettingController::onTabBarDoubleClicked(int index) {
     if (!isSolutionTab(index)) {
-        assert(false);
         return;
     }
 
     auto sln = qobject_cast<BodyShapingSolutionController*>(tabWidget_->widget(index));
     assert(sln != nullptr);
+    if (sln == nullptr) {
+        return;
+    }
 
     bool ok = false;
     const QString name = QInputDialog::getText(this, tr("Rename Sln"), tr("Name:"),

@@ -765,8 +765,15 @@ void BeautyEnhancementController::onCurrentChanged(int index) {
 }
 
 void BeautyEnhancementController::onTabBarDoubleClicked(int index) {
+    if (!isSolutionTab(index)) {
+        return;
+    }
+
     auto sln = qobject_cast<SolutionController*>(tabWidget_->widget(index));
     assert(sln != nullptr);
+    if (sln == nullptr) {
+        return;
+    }
 
     bool ok = false;
     const QString name = QInputDialog::getText(this, tr("Rename Sln"), tr("Name:"),
