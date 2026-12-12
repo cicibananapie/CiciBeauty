@@ -286,7 +286,7 @@ void GpuVideoClient::draw(obs_source_t* filter, uint32_t width, uint32_t height)
     }
     auto* effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
     gs_blend_state_push();
-    gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+    gs_blend_function_separate(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA, GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
     gs_effect_set_texture(gs_effect_get_param_by_name(effect, "image"), displayed_);
     while (gs_effect_loop(effect, "Draw")) {
         gs_draw_sprite(displayed_, 0, width, height);
