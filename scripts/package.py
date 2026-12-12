@@ -41,6 +41,16 @@ def zip_tree(source: Path, target: Path) -> None:
 def write_windows_setup(stub: Path, payload: Path, target: Path) -> None:
     # Matches the existing closed installer's setup_payload.cpp trailer format.
     copy(stub, target)
+    if sys.platform == "win32":
+        windows_scripts = str(ROOT / "scripts" / "windows")
+        if windows_scripts not in sys.path:
+            sys.path.insert(0, windows_scripts)
+        from codesign import is_signed, require_signtool
+        if is_signed(target):
+            # Strip any pre-existing Authenticode signature from the imported
+            # stub before appending the payload; otherwise IMAGE_DIRECTORY_ENTRY_SECURITY
+            # no longer ends at EOF and signtool fails with 0x800700C1.
+            subprocess.run([require_signtool(), "remove", "/s", str(target)], check=True)
     offset = target.stat().st_size
     with target.open("ab") as output, payload.open("rb") as source:
         shutil.copyfileobj(source, output)
