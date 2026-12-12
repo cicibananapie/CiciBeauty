@@ -224,7 +224,13 @@ def assemble(args, binaries: Path) -> list[Path]:
             if args.official:
                 sys.path.insert(0, str(ROOT / "scripts" / "windows"))
                 from codesign import batch_sign_files, sign_single_file, verify_signed_files
-                batch_sign_files([str(slot / name) for name in ("cicibeauty.dll", "cicibeautyStub.dll")])
+                files_to_sign = [str(slot / name) for name in ("cicibeauty.dll", "cicibeautyStub.dll")]
+                platforms_dir = slot / "platforms"
+                if platforms_dir.is_dir():
+                    files_to_sign.extend(
+                        str(file) for file in sorted(platforms_dir.rglob("*.dll")) if file.is_file()
+                    )
+                batch_sign_files(files_to_sign)
                 # Check the complete payload, including the imported runtime,
                 # Qt platform plugins and redist, before creating either archive.
                 verify_signed_files([
