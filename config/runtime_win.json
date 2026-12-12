@@ -8,7 +8,7 @@
       "repository": "cicibananapie/CiciBeauty",
       "tag": "runtime-win-1.1.0",
       "asset": "runtime-1.1.0-windows.tar.gz",
-      "sha256": "f7ec85d7ad881e4c1a45eb3c8d2641cc7cef84266d426da1d4dd40094909c088",
+      "sha256": "17e5b1334b3f6d0a42741abf7346156b4a5d2da0e110e597bac27d1ff99ddf0f",
       "archive": "tar.gz",
       "install": [
         {
