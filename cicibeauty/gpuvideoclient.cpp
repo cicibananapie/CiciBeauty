@@ -49,11 +49,25 @@ void drawFilterInput(obs_source_t* filter, uint32_t width, uint32_t height) {
     struct vec4 clear {};
     gs_clear(GS_CLEAR_COLOR, &clear, 0, 0);
     gs_ortho(0, float(width), 0, float(height), -100, 100);
+    constexpr enum gs_color_space kPreferredSpaces[] = {GS_CS_SRGB, GS_CS_SRGB_16F, GS_CS_709_EXTENDED};
+    auto* target = obs_filter_get_target(filter);
+    const auto sourceSpace =
+        target ? obs_source_get_color_space(target, std::size(kPreferredSpaces), kPreferredSpaces) : GS_CS_SRGB;
+    const bool needsLinearSrgb = sourceSpace != GS_CS_SRGB;
+    const bool previousLinear = needsLinearSrgb ? gs_set_linear_srgb(true) : false;
+    const bool previousFramebufferSrgb = needsLinearSrgb ? gs_framebuffer_srgb_enabled() : false;
+    if (needsLinearSrgb) {
+        gs_enable_framebuffer_srgb(true);
+    }
     gs_blend_state_push();
     gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
     // Draw the source and the remaining filter chain without re-entering this filter.
     obs_source_skip_video_filter(filter);
     gs_blend_state_pop();
+    if (needsLinearSrgb) {
+        gs_enable_framebuffer_srgb(previousFramebufferSrgb);
+        gs_set_linear_srgb(previousLinear);
+    }
 }
 
 #if CICI_OS_MACOS
