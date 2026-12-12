@@ -5,12 +5,17 @@
   "artifacts": {
     "runtime": {
       "provider": "github_release",
-      "repository": "",
-      "tag": "",
-      "asset": "",
-      "sha256": "",
+      "repository": "cicibananapie/CiciBeauty",
+      "tag": "runtime-win-1.1.0",
+      "asset": "runtime-1.1.0-windows.tar.gz",
+      "sha256": "f7ec85d7ad881e4c1a45eb3c8d2641cc7cef84266d426da1d4dd40094909c088",
       "archive": "tar.gz",
-      "install": [{"source": "runtime", "destination": "runtime"}]
+      "install": [
+        {
+          "source": "runtime",
+          "destination": "runtime"
+        }
+      ]
     }
   }
 }
