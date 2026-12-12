@@ -164,6 +164,7 @@ public:
 public:
     void reset() override;
     void json2Me(const nlohmann::json& j) override;
+    void handleSubRoute(const CiciRoute::FeatureRoute& route) override;
 
 signals:
     void settingPatchRequested(const nlohmann::json& patch);

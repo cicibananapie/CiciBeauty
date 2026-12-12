@@ -49,6 +49,7 @@
 #include "nlohmann/json.hpp"
 #include "obscallbackthreadlogger.h"
 #include "qstringconv.h"
+#include "router/featurerouter.h"
 #include "ui/commonui.h"
 #include "login/loginlogic.h"
 #include "settingconfig.h"
@@ -417,6 +418,10 @@ const EffectCatalog* CiciBeautyApp::effectCatalog() const {
 
 SubscriptionController* CiciBeautyApp::subscriptionController() const {
     return subscriptionController_.get();
+}
+
+CiciRoute::FeatureRouter* CiciBeautyApp::featureRouter() const {
+    return featureRouter_.get();
 }
 
 bool CiciBeautyApp::hasCiciFilterOnSource(const std::u8string& sourceUuid) {
@@ -822,6 +827,7 @@ void CiciBeautyApp::startGlobalServices() {
     }
 
     subscriptionController_ = std::make_unique<SubscriptionController>(this);
+    initFeatureRouter();
     ensureLoginLogic();
     ensureSettingConfig();
     ensureAssets();
@@ -897,6 +903,9 @@ void CiciBeautyApp::stopGlobalServices() {
     });
     runShutdownPhase("updater", [this]() {
         updater_.reset();
+    });
+    runShutdownPhase("feature_router", [this]() {
+        featureRouter_.reset();
     });
     runShutdownPhase("subscription", [this]() {
         subscriptionController_.reset();
@@ -1178,6 +1187,34 @@ void CiciBeautyApp::ensureUpdater() {
     }
 }
 
+void CiciBeautyApp::initFeatureRouter() {
+    if (featureRouter_ != nullptr) {
+        return;
+    }
+
+    featureRouter_ = std::make_unique<CiciRoute::FeatureRouter>();
+    featureRouter_->registerHandler(u8"settings", [this](const CiciRoute::FeatureRoute& route) -> bool {
+        showCici();
+        if (settingWidget_ == nullptr) {
+            return false;
+        }
+        settingWidget_->navigateToRoute(route);
+        return true;
+    });
+    featureRouter_->registerHandler(u8"dialog", [this](const CiciRoute::FeatureRoute& route) -> bool {
+        if (route.pathSegments.empty()) {
+            return false;
+        }
+        const std::u8string& target = route.pathSegments[0];
+        if (target == u8"login") {
+            showLoginWindow();
+            return true;
+        }
+        LogWarn << "FeatureRouter unknown dialog target=" << target << " uri=" << route.raw << logEnd;
+        return false;
+    });
+}
+
 void CiciBeautyApp::createSettingWidget() {
     if (settingWidget_ != nullptr || dockContainer_ == nullptr || effectCatalog_ == nullptr ||
         !effectCatalog_->isReady() || settingConfig_ == nullptr || !settingConfig_->isReady()) {
@@ -1196,6 +1233,9 @@ void CiciBeautyApp::createSettingWidget() {
                      Qt::UniqueConnection);
     settingWidget_->createUI();
     dockContainer_->layout()->addWidget(settingWidget_);
+    if (featureRouter_ != nullptr) {
+        featureRouter_->flushPending();
+    }
 }
 
 void CiciBeautyApp::addToolMenuItem() {

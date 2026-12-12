@@ -38,6 +38,8 @@ public:
     const std::u8string& newVersionU8() const { return newVersion_; }
     void setUpdateType(UpdateType type) {type_ = type;}
     UpdateType updateType() const {return type_;}
+    void setActionRoute(const std::u8string& route) { actionRoute_ = route; }
+    const std::u8string& actionRoute() const { return actionRoute_; }
     //first:text, second:image
     void setupUI(const Feature& features, Purpose purpose = Purpose::Update);
     void setProgress(int p);
@@ -51,6 +53,7 @@ signals:
     void cancelUpdateRequested();
     void restartOBSRequested();
     void closeUpdateDialogRequested();
+    void tryNowRequested(const std::u8string& route);
     
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -82,4 +85,5 @@ private:
     Purpose purpose_ = Purpose::Update;
     UpdateType type_ = UpdateType::NoNeedUpdate;
     std::u8string newVersion_;
+    std::u8string actionRoute_;
 };

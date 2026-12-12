@@ -71,6 +71,12 @@ set(update_FILES
 
 SOURCE_GROUP(update FILES ${update_FILES})
 
+set(router_FILES
+        router/featurerouter.h
+        router/featurerouter.cpp)
+
+SOURCE_GROUP(router FILES ${router_FILES})
+
 set(feedback_FILES
         feedback/feedbackclient.h
         feedback/feedbackclient.cpp
@@ -266,6 +272,7 @@ qt_add_library(${TargetName} MODULE
                     ${main_FILES}
                     ${statistics_FILES}
                     ${update_FILES}
+                    ${router_FILES}
                     ${feedback_FILES}
                     ${subscription_FILES}
                     ${uicontroller_FILES}
@@ -496,6 +503,59 @@ if(CICI_BUILD_TESTS)
     if(CICI_OS_MACOS)
         set_tests_properties(i18nsupport_tests PROPERTIES ENVIRONMENT
             "DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+    endif()
+
+    add_executable(featurerouter_tests
+        tests/featurerouter_tests.cpp
+        router/featurerouter.cpp
+        router/featurerouter.h
+    )
+    target_include_directories(featurerouter_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${3RD_DIR}/include
+        ${3RD_DIR}/spdlog/include
+    )
+    target_link_libraries(featurerouter_tests PRIVATE cicibase ciciglobal_pch)
+    cici_apply_debug_symbol_policy(featurerouter_tests)
+    add_test(NAME featurerouter_tests COMMAND featurerouter_tests)
+    set_tests_properties(featurerouter_tests PROPERTIES TIMEOUT 30)
+
+    add_executable(updatenotice_ui_tests
+        tests/updatenotice_ui_tests.cpp
+        update/updateui.cpp
+        update/updateui.h
+        update/updatedescriptionpages.cpp
+        update/updatedescriptionpages.h
+        ui/assetsmgr.h
+    )
+    add_dependencies(updatenotice_ui_tests Translations)
+    target_compile_definitions(updatenotice_ui_tests PRIVATE
+        CICI_TRANSLATIONS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui/translations"
+    )
+    target_include_directories(updatenotice_ui_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${3RD_DIR}/include
+        ${3RD_DIR}/spdlog/include
+    )
+    if(Qt6_FOUND)
+        target_link_libraries(updatenotice_ui_tests PRIVATE Qt6::Widgets)
+    else()
+        target_link_libraries(updatenotice_ui_tests PRIVATE Qt5::Widgets)
+    endif()
+    target_link_libraries(updatenotice_ui_tests PRIVATE cicibase ciciprotocol ciciglobal_pch)
+    if(CICI_OS_WINDOWS)
+        target_compile_options(updatenotice_ui_tests PRIVATE /GR)
+    endif()
+    cici_apply_debug_symbol_policy(updatenotice_ui_tests)
+    add_test(NAME updatenotice_ui_tests COMMAND updatenotice_ui_tests)
+    set_tests_properties(updatenotice_ui_tests PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_PLUGIN_PATH=${QT_PATH}/plugins")
+    if(CICI_OS_WINDOWS)
+        set_tests_properties(updatenotice_ui_tests PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${QT_PATH}/bin")
+    elseif(CICI_OS_MACOS)
+        set_tests_properties(updatenotice_ui_tests PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
     endif()
 
 endif()

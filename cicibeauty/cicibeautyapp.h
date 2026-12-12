@@ -67,6 +67,7 @@ public:
     ISettingConfig* settingConfig() const override;
     const EffectCatalog* effectCatalog() const override;
     SubscriptionController* subscriptionController() const override;
+    CiciRoute::FeatureRouter* featureRouter() const override;
 
     void showCici();
     void ensureDockCreated();
@@ -115,6 +116,7 @@ private:
     void ensureEffectCatalog();
     void ensureAssets();
     void ensureUpdater();
+    void initFeatureRouter();
 
     void createSettingWidget();
 
@@ -171,6 +173,7 @@ private:
     std::unique_ptr<SettingConfig> settingConfig_;
     std::unique_ptr<EffectCatalog> effectCatalog_;
     std::unique_ptr<SubscriptionController> subscriptionController_;
+    std::unique_ptr<CiciRoute::FeatureRouter> featureRouter_;
     QPointer<LoginWidget> loginWidget_;
     QObject* removedSourceGuard_ = nullptr;
 

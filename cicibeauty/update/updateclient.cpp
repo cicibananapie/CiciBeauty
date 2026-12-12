@@ -25,6 +25,7 @@
 #include "../i18nsupport.h"
 #include "../lumaclient.h"
 #include "../qstringconv.h"
+#include "../router/featurerouter.h"
 #include "../statistics/updateanalytics.h"
 #include "../ui/commonui.h"
 
@@ -210,6 +211,12 @@ void UpdateClient::handleUpdateNoticeMsg(const UpdateNoticeMsg& msg) {
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowModality(Qt::NonModal);
     dialog->setNewVersion(msg.version());
+    dialog->setActionRoute(msg.actionRoute());
+    connect(dialog, &UpdateDialog::tryNowRequested, this, [this](const std::u8string& route) {
+        if (auto* router = app_->featureRouter(); router != nullptr) {
+            router->navigate(route, u8"update_notice");
+        }
+    });
     connect(dialog, &QDialog::finished, this, [this](int) {
         noticeDlg_ = nullptr;
         if (pendingUpdateInfo_) {

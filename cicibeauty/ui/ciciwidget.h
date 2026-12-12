@@ -10,6 +10,9 @@
 #include "nlohmann/json_fwd.hpp"
 
 class QLayout;
+namespace CiciRoute {
+struct FeatureRoute;
+}
 class CiciLogicBase {
 public:
     virtual void setId(uint32_t id) {id_ = id;}
@@ -30,6 +33,7 @@ public:
     
 public:
     void addScrollBar(QLayout* layout);
+    virtual void handleSubRoute(const CiciRoute::FeatureRoute&) {}
     
 protected:
     void showEvent(QShowEvent *event) override;

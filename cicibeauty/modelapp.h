@@ -22,6 +22,9 @@ class LumaRequestScope;
 class LumaAccess;
 class QObject;
 class QWidget;
+namespace CiciRoute {
+class FeatureRouter;
+}
 
 class FilterModel {
 public:
@@ -70,4 +73,5 @@ public:
 	                                        const std::u8string &trigger) = 0;
 	virtual void registerFilterModelChangeObserver(IFilterModelChangeObserver *observer) = 0;
 	virtual void unregisterFilterModelChangeObserver(IFilterModelChangeObserver *observer) = 0;
+	virtual CiciRoute::FeatureRouter *featureRouter() const = 0;
 };

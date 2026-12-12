@@ -62,25 +62,38 @@ void UpdateDialog::setupUI(const Feature& features, Purpose purpose) {
     setupBaseUI();
     if (purpose_ == Purpose::Notice) {
         setWindowTitle(tr("Cici Beauty updated to %1").arg(from_u8(newVersion_)));
-        secondaryBtn_->hide();
         QObject::disconnect(primaryBtnConnection_);
-        connect(primaryBtn_, &QPushButton::clicked, this, &QDialog::accept);
+        QObject::disconnect(secondaryBtnConnection_);
+        if (!actionRoute_.empty()) {
+            primaryBtn_->setText(tr("Try Now"));
+            primaryBtnConnection_ = connect(primaryBtn_, &QPushButton::clicked, this, [this]() {
+                const std::u8string route = actionRoute_;
+                accept();
+                emit tryNowRequested(route);
+            });
+            secondaryBtn_->show();
+            secondaryBtnConnection_ = connect(secondaryBtn_, &QPushButton::clicked, this, &QDialog::accept);
+        } else {
+            secondaryBtn_->hide();
+            primaryBtnConnection_ = connect(primaryBtn_, &QPushButton::clicked, this, &QDialog::accept);
+        }
     }
     beginImagePreparation();
 }
 
 void UpdateDialog::startNoticeCountdown() {
+    QPushButton* countdownBtn = !actionRoute_.empty() ? secondaryBtn_ : primaryBtn_;
     auto* timer = new QTimer(this);
     auto remaining = std::make_shared<int>(kNoticeCountdownSeconds);
-    primaryBtn_->setText(tr("Got it (%1s)").arg(*remaining));
-    connect(timer, &QTimer::timeout, this, [this, timer, remaining]() {
+    countdownBtn->setText(tr("Got it (%1s)").arg(*remaining));
+    connect(timer, &QTimer::timeout, this, [this, timer, remaining, countdownBtn]() {
         --*remaining;
         if (*remaining == 0) {
             timer->stop();
             accept();
             return;
         }
-        primaryBtn_->setText(tr("Got it (%1s)").arg(*remaining));
+        countdownBtn->setText(tr("Got it (%1s)").arg(*remaining));
     });
     timer->start(1000);
 }

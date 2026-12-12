@@ -58,6 +58,7 @@
 #include "../settingconfig.h"
 #include "../effectcatalog.h"
 #include "../qstringconv.h"
+#include "../router/featurerouter.h"
 #include "jsonutility.h"
 #include "../statistics/settingsanalytics.h"
 #include "../subscription/subscriptioncontroller.h"
@@ -88,6 +89,40 @@ enum PageIndex {
     PageImportExport,
     PageCount
 };
+
+int settingPageFromRouteSegment(std::u8string_view segment) {
+    if (segment == u8"basic") {
+        return PageBasic;
+    }
+    if (segment == u8"filter") {
+        return PageFilter;
+    }
+    if (segment == u8"beauty") {
+        return PageBeauty;
+    }
+    if (segment == u8"makeup") {
+        return PageMakeup;
+    }
+    if (segment == u8"body_shaping") {
+        return PageBodyShaping;
+    }
+    if (segment == u8"ai_effect") {
+        return PageAIEffect;
+    }
+    if (segment == u8"effect_asset") {
+        return PageEffectAsset;
+    }
+    if (segment == u8"keying") {
+        return PageKeying;
+    }
+    if (segment == u8"lens_effect") {
+        return PageLens;
+    }
+    if (segment == u8"import_export") {
+        return PageImportExport;
+    }
+    return -1;
+}
 
 void reportSettingsTabClick(GlobalModel* app_, int row) {
     switch (row) {
@@ -1161,6 +1196,43 @@ void SettingController::onCiciFilterChanged(const std::u8string& sourceUuid) {
     syncSelectedFilterModel();
 
     loadSettingConfig(sourceUuid);
+}
+
+void SettingController::navigateToRoute(const CiciRoute::FeatureRoute& route) {
+    if (!uiCreated_ || tabBar_ == nullptr || stackedWidget_ == nullptr) {
+        return;
+    }
+    if (route.pathSegments.empty()) {
+        return;
+    }
+
+    if (route.pathSegments[0] == u8"feedback") {
+        showFeedback();
+        return;
+    }
+
+    const int row = settingPageFromRouteSegment(route.pathSegments[0]);
+    if (row < 0 || row >= tabBar_->count()) {
+        LogWarn << "SettingController::navigateToRoute unknown page=" << route.pathSegments[0]
+                << " uri=" << route.raw << logEnd;
+        return;
+    }
+
+    if (selectedSourceUuid().empty() || !isSettingTabEnabled(row)) {
+        LogInfo << "SettingController::navigateToRoute skipped tab switch (unavailable) row=" << row
+                << " uri=" << route.raw << logEnd;
+        return;
+    }
+
+    if (tabBar_->currentRow() != row) {
+        tabBar_->setCurrentRow(row);
+    }
+
+    if (route.pathSegments.size() > 1 || !route.query.empty()) {
+        if (auto* page = dynamic_cast<CiciWidget*>(stackedWidget_->widget(row)); page != nullptr) {
+            page->handleSubRoute(route);
+        }
+    }
 }
 
 void SettingController::onTabCurrentRowChanged(int row) {

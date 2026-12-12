@@ -31,6 +31,7 @@
 #include "../qstringconv.h"
 #include "../settingconfig.h"
 #include "lenseffectscontroller.h"
+#include "../router/featurerouter.h"
 #include "jsonutility.h"
 #include "../statistics/settingspageanalytics.h"
 
@@ -806,6 +807,26 @@ void LensEffectsController::switchLanguage() {
 void LensEffectsController::reloadFavorites() {
     if (shotAtmosphere_ != nullptr) {
         shotAtmosphere_->reloadFavorites();
+    }
+}
+
+void LensEffectsController::handleSubRoute(const CiciRoute::FeatureRoute& route) {
+    if (tabWidget_ == nullptr || route.pathSegments.size() < 2) {
+        return;
+    }
+
+    int targetIndex = -1;
+    const std::u8string& sub = route.pathSegments[1];
+    if (sub == u8"basic") {
+        targetIndex = 0;
+    } else if (sub == u8"camera_movement" || sub == u8"movement") {
+        targetIndex = 1;
+    } else if (sub == u8"shot_atmosphere" || sub == u8"atmosphere") {
+        targetIndex = 2;
+    }
+
+    if (targetIndex >= 0 && targetIndex < tabWidget_->count()) {
+        tabWidget_->setCurrentIndex(targetIndex);
     }
 }
 

@@ -162,7 +162,28 @@ struct UpdateInfoMsg:public IPCMessage {
 };
 
 struct UpdateNoticeMsg: public UpdateInfoMsg {
-    uint32_t id() const override {return kMsgUpdateNotice;}
+    std::u8string actionRoute_;
+
+    void setActionRoute(const std::u8string& route) { actionRoute_ = route; }
+    std::u8string actionRoute() const { return actionRoute_; }
+
+    uint32_t id() const override { return kMsgUpdateNotice; }
+
+    uint32_t pack(BinaryPack& bin) const override {
+        uint32_t sz = UpdateInfoMsg::pack(bin);
+        sz += bin.push(actionRoute_);
+        return sz;
+    }
+
+    bool unpack(BinaryUnpack& bin) override {
+        if (!UpdateInfoMsg::unpack(bin)) {
+            return false;
+        }
+        if (!bin.pop(actionRoute_)) {
+            actionRoute_.clear();
+        }
+        return true;
+    }
 };
 
 struct UpdateProgressMsg:public IPCMessage {

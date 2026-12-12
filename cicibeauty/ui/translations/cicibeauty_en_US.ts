@@ -2128,6 +2128,10 @@ All CiciBeauty parameters and custom presets for this source will be reset. Favo
         <translation>Got it (%1s)</translation>
     </message>
     <message>
+        <source>Try Now</source>
+        <translation>Try Now</translation>
+    </message>
+    <message>
         <location filename="../../update/updateui.cpp" line="35"/>
         <source>Update Cici Beauty</source>
         <translation>Update Cici Beauty</translation>
