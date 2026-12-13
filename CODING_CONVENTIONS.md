@@ -148,6 +148,41 @@ rg -n "\\b(if|elseif)\\s*\\(\\s*(APPLE|WIN32|XCODE|MSVC_IDE|MSVC)\\b" -S --glob 
   the API boundary?
 - Does Qt code bypass the shared conversion helpers?
 
+## Compiler warnings (warnings as errors)
+
+### First-party code
+
+- All first-party C/C++/Objective-C++ targets (libraries, executables, tools,
+  demos, and tests) must treat compiler warnings as errors on both platforms:
+  - Windows (`CICI_COMPILER_MSVC`, including MSVC and ClangCL): `/WX`
+  - macOS (`CICI_OS_MACOS` with Clang / Xcode): `-Werror`
+- This baseline is enabled globally in `cmake/CiciBuild.cmake`. Do not strip
+  `/WX` or `-Werror` from directory `COMPILE_OPTIONS`, and do not add
+  directory-wide or target-wide `-Wno-error` or `/WX-` for first-party code.
+- Fix warnings directly in first-party source code. Only add a narrow,
+  single-warning suppression (with a comment explaining why) when a warning
+  originates from an unavoidable system or toolchain header.
+
+### Vendored and third-party source libraries
+
+- Do not modify third-party source code solely to eliminate compiler warnings.
+- Suppress warnings at the third-party target level so third-party diagnostics
+  do not pollute build output:
+  - Windows: `/W0` (and `/clang:-w` when compiling with ClangCL)
+  - macOS: `-w`
+- Mark third-party include directories as `SYSTEM`
+  (`target_include_directories(... SYSTEM ...)`) when consumed by first-party
+  targets so third-party headers do not trigger warnings under `/WX` or
+  `-Werror`.
+
+### Review checklist
+
+- Does every new or modified first-party target keep `/WX` (Windows) and
+  `-Werror` (macOS) active without `-Wno-error` or `/WX-`?
+- Are vendored source targets silenced with target-level options (`/W0` / `-w`)
+  rather than modifying third-party code or relaxing first-party flags?
+- Are third-party headers included via `SYSTEM` include directories?
+
 ## Commit messages
 
 Write all Git commit messages in English.
