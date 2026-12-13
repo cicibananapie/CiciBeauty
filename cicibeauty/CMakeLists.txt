@@ -311,7 +311,7 @@ set(EXPORT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/exported_symbols.exp")
 target_link_options(${TargetName} PRIVATE "-Wl,-exported_symbols_list,${EXPORT_FILE}")
 
 elseif(CICI_OS_WINDOWS)
-target_compile_options(${TargetName} PRIVATE /GR)
+    # Windows inherits /GR- from CiciBuild.cmake (matching macOS -fno-rtti).
 else()
 message(FATAL_ERROR "Unsupported platform: cicibeauty supports only Windows and macOS")
 endif()
@@ -543,9 +543,6 @@ if(CICI_BUILD_TESTS)
         target_link_libraries(updatenotice_ui_tests PRIVATE Qt5::Widgets)
     endif()
     target_link_libraries(updatenotice_ui_tests PRIVATE cicibase ciciprotocol ciciglobal_pch)
-    if(CICI_OS_WINDOWS)
-        target_compile_options(updatenotice_ui_tests PRIVATE /GR)
-    endif()
     cici_apply_debug_symbol_policy(updatenotice_ui_tests)
     add_test(NAME updatenotice_ui_tests COMMAND updatenotice_ui_tests)
     set_tests_properties(updatenotice_ui_tests PROPERTIES TIMEOUT 30
