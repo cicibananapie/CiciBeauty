@@ -99,7 +99,7 @@ private:
     void refreshAccountWidgets();
     void reloadFavoriteViews();
     void clearAccountWidgets();
-    void replacePage(int row, QWidget* page);
+    void replacePage(int row, CiciWidget* page);
     void syncPageFromConfig(int row, const nlohmann::json& config);
     bool resolveEffectConflicts(const nlohmann::json& disablePatch);
     void syncSelectedFilterModel();

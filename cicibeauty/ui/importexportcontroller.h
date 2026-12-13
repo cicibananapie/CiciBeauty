@@ -4,12 +4,12 @@
 
 #pragma once
 
-#include <QWidget>
+#include "ciciwidget.h"
 
 class GlobalModel;
 class QLineEdit;
 class SettingController;
-class ImportExportController: public QWidget {
+class ImportExportController: public CiciWidget {
     Q_OBJECT
     
 public:

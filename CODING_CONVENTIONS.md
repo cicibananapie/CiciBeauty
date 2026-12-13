@@ -183,6 +183,31 @@ rg -n "\\b(if|elseif)\\s*\\(\\s*(APPLE|WIN32|XCODE|MSVC_IDE|MSVC)\\b" -S --glob 
   rather than modifying third-party code or relaxing first-party flags?
 - Are third-party headers included via `SYSTEM` include directories?
 
+## Runtime type information (no `dynamic_cast`)
+
+- Do not use `dynamic_cast` in first-party C++ / Objective-C++ code.
+- First-party targets build with C++ RTTI disabled (`-fno-rtti` on macOS,
+  `/GR-` on Windows) in `cmake/CiciBuild.cmake`. Relying on `dynamic_cast`
+  breaks builds on targets without RTTI and causes platform-only failures when
+  RTTI flags differ.
+- Instead of `dynamic_cast`:
+  - Prefer typed member pointers, explicit `switch` / enum dispatch, or virtual
+    interfaces.
+  - For `QObject` subclasses that declare `Q_OBJECT`, use `qobject_cast<T*>`.
+- Do not add target-level `-frtti` or `/GR` solely to allow `dynamic_cast` in
+  first-party code.
+
+### Review checklist
+
+- Does any new or modified first-party code introduce `dynamic_cast`?
+- Can any downcast be replaced with a typed pointer, virtual method, or
+  `qobject_cast` (for `Q_OBJECT` classes)?
+- Quick audit command:
+
+```sh
+rg -n "\bdynamic_cast\b"
+```
+
 ## Commit messages
 
 Write all Git commit messages in English.

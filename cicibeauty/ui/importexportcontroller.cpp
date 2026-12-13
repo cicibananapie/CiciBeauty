@@ -173,7 +173,7 @@ nlohmann::json createExportDocument(nlohmann::json config,
 
 ImportExportController::ImportExportController(GlobalModel *app, SettingController *setting,
 					       QWidget *parent /* = nullptr*/)
-	: QWidget(parent), setting_(setting), app_(app) {
+	: CiciWidget(parent), setting_(setting), app_(app) {
 }
 
 void ImportExportController::createUI() {

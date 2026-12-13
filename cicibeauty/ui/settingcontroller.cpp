@@ -358,7 +358,7 @@ void SettingController::createUI() {
     LogTrace << "UI State 1:" << tt.lastElapsedUS() <<logEnd;
     auto addLazyPage = [this](const QString& title) {
         tabBar_->addItem(title);
-        auto* placeholder = new QWidget;
+        auto* placeholder = new CiciWidget;
         placeholder->setMinimumSize(kSettingPageMinWidth, kSettingPageMinHeight);
         stackedWidget_->addWidget(placeholder);
     };
@@ -751,7 +751,7 @@ void SettingController::clearAccountWidgets() {
     }
 }
 
-void SettingController::replacePage(int row, QWidget* page) {
+void SettingController::replacePage(int row, CiciWidget* page) {
     QWidget* old = stackedWidget_->widget(row);
     stackedWidget_->removeWidget(old);
     old->deleteLater();
@@ -1229,7 +1229,7 @@ void SettingController::navigateToRoute(const CiciRoute::FeatureRoute& route) {
     }
 
     if (route.pathSegments.size() > 1 || !route.query.empty()) {
-        if (auto* page = dynamic_cast<CiciWidget*>(stackedWidget_->widget(row)); page != nullptr) {
+        if (auto* page = static_cast<CiciWidget*>(stackedWidget_->widget(row)); page != nullptr) {
             page->handleSubRoute(route);
         }
     }
