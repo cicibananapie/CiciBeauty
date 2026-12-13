@@ -20,10 +20,20 @@ running a release build:
 py -3 scripts/windows/codesign.py '<path to the test copy>'
 ```
 
-Enter the signing PIN directly in the Windows smart-card dialog, and touch the
-token if requested. The scripts do not read saved PINs, supply PIN command-line
-arguments, or fill authentication windows. Credential Manager entries from older
-tokens are not used. The PUK is for unblocking a PIN, not signing.
+To enable unattended official builds without the Windows smart-card PIN popup
+(when the token's Touch Policy is `NEVER`), store the PIN in Windows Credential
+Manager (DPAPI-encrypted, keyed by the certificate's SHA1 thumbprint):
+
+```powershell
+python scripts/windows/codesign.py --set-pin
+```
+
+When a saved PIN is present for the selected certificate thumbprint, signing
+uses the native Windows CNG `NCRYPT_PIN_PROPERTY` + `mssign32!SignerSignEx2`
+API (never GUI keystroke injection). Set `CICI_SIGN_INTERACTIVE=1` to force the
+interactive Windows smart-card dialog, or run `codesign.py --clear-pin` to
+remove the saved PIN. Legacy Credential Manager entries from older tokens are
+never read. The PUK is for unblocking a PIN, not signing.
 
 Certificate selection, validity, private-key association, and code-signing usage
 are checked before signing. SHA1 selects the certificate; file and RFC3161

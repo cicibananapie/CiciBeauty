@@ -3,6 +3,9 @@
 # See LICENSES/MIT.txt for the full license text.
 
 import argparse
+import ctypes
+from ctypes import wintypes
+import getpass
 import os
 import re
 import shutil
@@ -11,6 +14,7 @@ import time
 from pathlib import Path
 
 DEFAULT_CERTIFICATE_SHA1 = "60ED7C41980761BC29FCFBADB185B7D2F411E5CF"
+KEYRING_SERVICE_NAME = "CiciCodeSign"
 DEFAULT_TIMESTAMP_URLS = [
     "http://ts.ssl.com",
     "http://timestamp.digicert.com",
@@ -135,12 +139,220 @@ def is_timestamp_failure(output):
     """Only timestamp-service failures may retry a private-key operation."""
     # Smart-card PIN, blocked PIN, cancelled authentication and key-access errors
     # must stop even if the diagnostic also mentions a timestamp server.
-    if re.search(r"0x(?:8010006[bcdef]|800900(?:16|22))|\bPIN\b|cancel(?:led|ed)|private key|签名已取消|密码|口令", output, re.I):
+    if re.search(r"0x(?:8010006[bcdef]|800900(?:16|22)|800704c7)|\bPIN\b|cancel(?:led|ed)|private key|签名已取消|密码|口令", output, re.I):
         return False
     return bool(re.search(
-        r"(?:time.?stamp|时间戳).*(?:could not|cannot|unable|unavailable|invalid|timed? ?out|failed|无法|无效|超时|失败)",
+        r"0x(?:80096005|80072e(?:e2|e7|fd))|(?:time.?stamp|时间戳).*(?:could not|cannot|unable|unavailable|invalid|timed? ?out|failed|无法|无效|超时|失败)",
         output, re.I,
     ))
+
+
+def get_saved_token_pin(certificate_sha1):
+    """Read the DPAPI-encrypted token PIN for this certificate from Windows Credential Manager."""
+    if os.environ.get("CICI_SIGN_INTERACTIVE", "").strip().lower() in ("1", "true", "yes"):
+        return None
+    try:
+        import keyring
+    except ImportError:
+        return None
+    try:
+        pin = keyring.get_password(KEYRING_SERVICE_NAME, certificate_sha1.upper())
+    except Exception:
+        return None
+    return pin if pin else None
+
+
+def save_token_pin(certificate_sha1, pin):
+    """Store the token PIN in Windows Credential Manager (DPAPI-encrypted per certificate)."""
+    if not pin:
+        raise ValueError("Token PIN must not be empty.")
+    import keyring
+    keyring.set_password(KEYRING_SERVICE_NAME, certificate_sha1.upper(), pin)
+
+
+def delete_token_pin(certificate_sha1):
+    """Remove any saved token PIN for this certificate from Windows Credential Manager."""
+    import keyring
+    try:
+        keyring.delete_password(KEYRING_SERVICE_NAME, certificate_sha1.upper())
+    except keyring.errors.PasswordDeleteError:
+        pass
+
+
+def sign_files_with_cng_pin(file_list, certificate_sha1, timestamp_url, pin):
+    """Sign files via Win32 CNG NCRYPT_PIN_PROPERTY + mssign32!SignerSignEx2 (no UI prompt)."""
+    crypt32 = ctypes.WinDLL("crypt32.dll", use_last_error=True)
+    ncrypt = ctypes.WinDLL("ncrypt.dll")
+    mssign32 = ctypes.WinDLL("mssign32.dll")
+
+    CERT_STORE_PROV_SYSTEM_W = ctypes.c_void_p(10)
+    CERT_SYSTEM_STORE_CURRENT_USER = 0x00010000
+    CERT_STORE_READONLY_FLAG = 0x00008000
+    CERT_FIND_SHA1_HASH = 0x00010000
+    CERT_NCRYPT_KEY_HANDLE_PROP_ID = 78
+    CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG = 0x00040000
+    CRYPT_ACQUIRE_SILENT_FLAG = 0x00000040
+    SIGNER_SUBJECT_FILE = 1
+    SIGNER_CERT_STORE = 2
+    SIGNER_CERT_POLICY_CHAIN = 2
+    CALG_SHA_256 = 0x0000800C
+    SIGNER_NO_ATTR = 0
+    SIGNER_TIMESTAMP_RFC3161 = 2
+    OID_SHA256 = b"2.16.840.1.101.3.4.2.1"
+
+    class CRYPT_HASH_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.c_void_p)]
+
+    class SIGNER_FILE_INFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("pwszFileName", wintypes.LPCWSTR),
+            ("hFile", wintypes.HANDLE),
+        ]
+
+    class SIGNER_SUBJECT_INFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("pdwIndex", ctypes.POINTER(wintypes.DWORD)),
+            ("dwSubjectChoice", wintypes.DWORD),
+            ("pSignerFileInfo", ctypes.POINTER(SIGNER_FILE_INFO)),
+        ]
+
+    class SIGNER_CERT_STORE_INFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("pSigningCert", ctypes.c_void_p),
+            ("dwCertPolicy", wintypes.DWORD),
+            ("hCertStore", wintypes.HANDLE),
+        ]
+
+    class SIGNER_CERT(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("dwCertChoice", wintypes.DWORD),
+            ("pCertStoreInfo", ctypes.POINTER(SIGNER_CERT_STORE_INFO)),
+            ("hwnd", wintypes.HWND),
+        ]
+
+    class SIGNER_SIGNATURE_INFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("algidHash", wintypes.DWORD),
+            ("dwAttrChoice", wintypes.DWORD),
+            ("pAttrAuthcode", ctypes.c_void_p),
+            ("psAuthenticated", ctypes.c_void_p),
+            ("psUnauthenticated", ctypes.c_void_p),
+        ]
+
+    crypt32.CertOpenStore.restype = ctypes.c_void_p
+    crypt32.CertOpenStore.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.LPCWSTR]
+    crypt32.CertFindCertificateInStore.restype = ctypes.c_void_p
+    crypt32.CertFindCertificateInStore.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+    crypt32.CryptAcquireCertificatePrivateKey.restype = wintypes.BOOL
+    crypt32.CryptAcquireCertificatePrivateKey.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.BOOL)]
+    crypt32.CertSetCertificateContextProperty.restype = wintypes.BOOL
+    crypt32.CertSetCertificateContextProperty.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+    crypt32.CertFreeCertificateContext.argtypes = [ctypes.c_void_p]
+    crypt32.CertCloseStore.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    ncrypt.NCryptSetProperty.restype = ctypes.c_long
+    ncrypt.NCryptSetProperty.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+    ncrypt.NCryptFreeObject.argtypes = [ctypes.c_void_p]
+    mssign32.SignerSignEx2.restype = ctypes.c_long
+    mssign32.SignerSignEx2.argtypes = [
+        wintypes.DWORD,
+        ctypes.POINTER(SIGNER_SUBJECT_INFO),
+        ctypes.POINTER(SIGNER_CERT),
+        ctypes.POINTER(SIGNER_SIGNATURE_INFO),
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_char_p,
+        wintypes.LPCWSTR,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+
+    store = crypt32.CertOpenStore(
+        CERT_STORE_PROV_SYSTEM_W, 0, None,
+        CERT_SYSTEM_STORE_CURRENT_USER | CERT_STORE_READONLY_FLAG, "MY",
+    )
+    if not store:
+        return False, f"Failed to open CurrentUser\\My certificate store (0x{ctypes.get_last_error():08X}).", False
+
+    cert_ctx = None
+    hkey = ctypes.c_void_p()
+    caller_free = wintypes.BOOL(False)
+    attached_key = False
+    try:
+        sha1_bytes = bytes.fromhex(certificate_sha1)
+        buf = ctypes.create_string_buffer(sha1_bytes, len(sha1_bytes))
+        blob = CRYPT_HASH_BLOB(len(sha1_bytes), ctypes.addressof(buf))
+        cert_ctx = crypt32.CertFindCertificateInStore(store, 0x00010001, 0, CERT_FIND_SHA1_HASH, ctypes.byref(blob), None)
+        if not cert_ctx:
+            return False, f"Signing certificate {certificate_sha1} not found in CurrentUser\\My.", False
+
+        key_spec = wintypes.DWORD(0)
+        if not crypt32.CryptAcquireCertificatePrivateKey(
+            cert_ctx, CRYPT_ACQUIRE_ONLY_NCRYPT_KEY_FLAG | CRYPT_ACQUIRE_SILENT_FLAG,
+            None, ctypes.byref(hkey), ctypes.byref(key_spec), ctypes.byref(caller_free),
+        ):
+            err = ctypes.get_last_error() & 0xFFFFFFFF
+            return False, f"Failed to acquire CNG private key (0x{err:08X}).", False
+
+        pin_buf = ctypes.create_unicode_buffer(pin)
+        pin_bytes = (len(pin) + 1) * ctypes.sizeof(ctypes.c_wchar)
+        status = ncrypt.NCryptSetProperty(hkey, "SmartCardPin", ctypes.byref(pin_buf), pin_bytes, 0) & 0xFFFFFFFF
+        if status != 0:
+            return False, f"Failed to set smart-card PIN via CNG (0x{status:08X}).", False
+
+        if not crypt32.CertSetCertificateContextProperty(cert_ctx, CERT_NCRYPT_KEY_HANDLE_PROP_ID, 0, hkey):
+            err = ctypes.get_last_error() & 0xFFFFFFFF
+            return False, f"Failed to bind authenticated CNG key to certificate context (0x{err:08X}).", False
+        attached_key = True
+
+        store_info = SIGNER_CERT_STORE_INFO(
+            ctypes.sizeof(SIGNER_CERT_STORE_INFO), cert_ctx, SIGNER_CERT_POLICY_CHAIN, None
+        )
+        signer_cert = SIGNER_CERT(
+            ctypes.sizeof(SIGNER_CERT), SIGNER_CERT_STORE, ctypes.pointer(store_info), None
+        )
+        sig_info = SIGNER_SIGNATURE_INFO(
+            ctypes.sizeof(SIGNER_SIGNATURE_INFO), CALG_SHA_256, SIGNER_NO_ATTR, None, None, None
+        )
+
+        for file_path in file_list:
+            index = wintypes.DWORD(0)
+            file_info = SIGNER_FILE_INFO(ctypes.sizeof(SIGNER_FILE_INFO), str(file_path), None)
+            subject_info = SIGNER_SUBJECT_INFO(
+                ctypes.sizeof(SIGNER_SUBJECT_INFO), ctypes.pointer(index),
+                SIGNER_SUBJECT_FILE, ctypes.pointer(file_info),
+            )
+            hr = mssign32.SignerSignEx2(
+                0,
+                ctypes.byref(subject_info),
+                ctypes.byref(signer_cert),
+                ctypes.byref(sig_info),
+                None,
+                SIGNER_TIMESTAMP_RFC3161,
+                OID_SHA256,
+                timestamp_url,
+                None, None, None, None, None,
+            ) & 0xFFFFFFFF
+            if hr != 0:
+                msg = f"Failed during CNG signing of {file_path} with timestamp {timestamp_url}. HRESULT: 0x{hr:08X}"
+                return False, msg, is_timestamp_failure(msg)
+
+        return True, f"Success: Signed {len(file_list)} files (CNG Credential Manager PIN).", False
+    finally:
+        if cert_ctx and attached_key:
+            crypt32.CertSetCertificateContextProperty(cert_ctx, CERT_NCRYPT_KEY_HANDLE_PROP_ID, 0, None)
+        if hkey.value and caller_free.value:
+            ncrypt.NCryptFreeObject(hkey)
+        if cert_ctx:
+            crypt32.CertFreeCertificateContext(cert_ctx)
+        crypt32.CertCloseStore(store, 0)
 
 
 def require_existing_files(file_list):
@@ -160,6 +372,10 @@ def __sign_single_file(signtool_path, file_list, certificate_sha1, timestamp_url
     if not valid_files:
         return False, "Error: No valid files found to sign.", False
 
+    saved_pin = get_saved_token_pin(certificate_sha1)
+    if saved_pin is not None:
+        return sign_files_with_cng_pin(valid_files, certificate_sha1, timestamp_url, saved_pin)
+
     cmd = [
         signtool_path,
         "sign",
@@ -176,8 +392,6 @@ def __sign_single_file(signtool_path, file_list, certificate_sha1, timestamp_url
     cmd.extend(valid_files)
 
     try:
-        # The smart-card provider owns the PIN dialog. Never read a saved PIN
-        # or send keystrokes to authentication windows.
         subprocess.run(cmd, capture_output=True, text=True, check=True)
         return True, f"Success: Signed {len(valid_files)} files.", False
     except subprocess.CalledProcessError as e:
@@ -254,7 +468,10 @@ def batch_sign_files(file_list, timestamp_url=None, retries_per_timestamp=DEFAUL
 
     certificate_sha1 = require_sign_certificate()
     print(f"Signing certificate: {certificate_sha1}")
-    print("Enter the token PIN in the Windows smart-card dialog if prompted.")
+    if get_saved_token_pin(certificate_sha1) is not None:
+        print("Using saved token PIN from Windows Credential Manager (CNG, no dialog).")
+    else:
+        print("Enter the token PIN in the Windows smart-card dialog if prompted.")
     print(f"Starting batch signature for {len(pending_files)} files...\n" + "-" * 50)
 
     success, message = sign_with_retries(
@@ -276,8 +493,24 @@ def batch_sign_files(file_list, timestamp_url=None, retries_per_timestamp=DEFAUL
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Sign the supplied Windows binaries.")
-    parser.add_argument("files", nargs="+", help="binaries to sign")
-    batch_sign_files(parser.parse_args(argv).files)
+    parser.add_argument("--set-pin", action="store_true", help="Save the hardware token PIN into Windows Credential Manager")
+    parser.add_argument("--clear-pin", action="store_true", help="Remove the saved hardware token PIN from Windows Credential Manager")
+    parser.add_argument("files", nargs="*", help="binaries to sign")
+    args = parser.parse_args(argv)
+    if args.set_pin:
+        cert = require_sign_certificate()
+        pin = getpass.getpass(f"Enter token PIN for certificate {cert}: ")
+        save_token_pin(cert, pin)
+        print(f"Saved token PIN in Windows Credential Manager (service={KEYRING_SERVICE_NAME}, cert={cert}).")
+        return
+    if args.clear_pin:
+        cert = require_sign_certificate()
+        delete_token_pin(cert)
+        print(f"Cleared saved token PIN for certificate {cert}.")
+        return
+    if not args.files:
+        parser.error("the following arguments are required: files")
+    batch_sign_files(args.files)
 
 
 if __name__ == "__main__":

@@ -131,6 +131,28 @@ class WindowsCodeSigningTests(unittest.TestCase):
                 self.assertTrue(self.signing.batch_sign_files([target]))
                 certificate.assert_not_called()
 
+    def test_saved_pin_uses_native_cng_signer_without_signtool_subprocess(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "sample.dll"
+            target.touch()
+            with mock.patch.object(self.signing, "get_saved_token_pin", return_value="123456"), mock.patch.object(self.signing, "sign_files_with_cng_pin", return_value=(True, "ok", False)) as cng_sign, mock.patch.object(self.signing.subprocess, "run") as run:
+                ok, _, retryable = getattr(self.signing, "__sign_single_file")("signtool.exe", [target], "AB" * 20, "http://ts.ssl.com")
+            self.assertTrue(ok)
+            self.assertFalse(retryable)
+            cng_sign.assert_called_once_with([str(target)], "AB" * 20, "http://ts.ssl.com", "123456")
+            run.assert_not_called()
+
+    def test_interactive_env_bypasses_saved_pin(self):
+        with mock.patch.dict(os.environ, {"CICI_SIGN_INTERACTIVE": "1"}):
+            self.assertIsNone(self.signing.get_saved_token_pin("AB" * 20))
+
+    def test_cng_hresult_error_classification(self):
+        self.assertTrue(self.signing.is_timestamp_failure("HRESULT: 0x80096005"))
+        self.assertTrue(self.signing.is_timestamp_failure("HRESULT: 0x80072EE2"))
+        for msg in ("HRESULT: 0x8010006B", "HRESULT: 0x8010006C", "HRESULT: 0x800704C7"):
+            with self.subTest(msg=msg):
+                self.assertFalse(self.signing.is_timestamp_failure(msg))
+
 
 if __name__ == "__main__":
     unittest.main()
