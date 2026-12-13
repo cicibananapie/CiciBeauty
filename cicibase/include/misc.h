@@ -44,7 +44,9 @@ public:
     typedef std::function<void(const std::u8string& relativePath, bool isDir)> RemoveDirProgressFuncU8;
     static bool removeDir(const std::filesystem::path& path, RemoveDirProgressFuncU8 progress = nullptr);
     
-    static bool renameDir(const std::filesystem::path& oldName, const std::filesystem::path& newName);
+    static bool renameDir(const std::filesystem::path& oldName,
+                          const std::filesystem::path& newName,
+                          unsigned long* errorCode = nullptr);
     
     static bool makeFileExecutable(const std::filesystem::path& file);
 
@@ -58,7 +60,8 @@ public:
     static bool writeFile(const std::filesystem::path &file, const std::u8string &content);
     static bool appendFileAtomically(const std::filesystem::path& file, const std::u8string& content);
     
-    static bool createDirectories(const std::filesystem::path &p);
+    static bool createDirectories(const std::filesystem::path &p,
+                                  unsigned long* errorCode = nullptr);
 };
 
 class ProcessThreadOp {

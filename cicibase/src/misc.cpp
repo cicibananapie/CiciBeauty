@@ -540,12 +540,20 @@ bool FileSystemOp::removeDir(const std::filesystem::path& path, RemoveDirProgres
     return success;
 }
 
-bool FileSystemOp::renameDir(const std::filesystem::path& oldName, const std::filesystem::path& newName) {
+bool FileSystemOp::renameDir(const std::filesystem::path& oldName,
+                             const std::filesystem::path& newName,
+                             unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     std::error_code ec;
     std::filesystem::rename(oldName, newName, ec);
 
     bool suc = false;
     if (ec) {
+        if (errorCode != nullptr) {
+            *errorCode = static_cast<unsigned long>(ec.value());
+        }
         LogError<<ec.message()<<logEnd;
     } else {
         suc = true;
@@ -742,7 +750,10 @@ bool FileSystemOp::appendFileAtomically(const std::filesystem::path& file, const
 #endif
 }
 
-bool FileSystemOp::createDirectories(const std::filesystem::path &p) {
+bool FileSystemOp::createDirectories(const std::filesystem::path &p, unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     std::error_code ec;
     if (std::filesystem::create_directories(p, ec)) {
         return true;
@@ -751,7 +762,10 @@ bool FileSystemOp::createDirectories(const std::filesystem::path &p) {
     if (!ec) {
         return isFolderExists(p);
     }
-    
+
+    if (errorCode != nullptr) {
+        *errorCode = static_cast<unsigned long>(ec.value());
+    }
     LogError<<"create_directories " << p.string() <<" failed:" <<ec.message() << "code:" <<ec.value() << logEnd;
     return false;
 }
