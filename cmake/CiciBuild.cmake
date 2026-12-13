@@ -80,6 +80,15 @@ add_compile_definitions(
     CICI_OS_MACOS=${CICI_OS_MACOS}
 )
 
+if(CICI_IDE_MSVC)
+    # Enable intra-project parallel compilation for both MSVC (cl.exe) and
+    # ClangCL (which ignores /MP), coordinated across projects by MSBuild.
+    list(APPEND CMAKE_VS_GLOBALS
+        "UseMultiToolTask=true"
+        "EnforceProcessCountAcrossBuilds=true"
+    )
+endif()
+
 # A warning in project source must fail the build so it cannot be hidden in
 # parallel compiler output or mistaken for a successful release build.
 if(CICI_COMPILER_MSVC)
@@ -105,7 +114,9 @@ include(CheckIPOSupported)
 check_ipo_supported(RESULT lto_supported OUTPUT lto_error)
 
 if(lto_supported AND NOT CICI_ENABLE_ASAN)
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
 endif()
 
 if(CICI_ENABLE_ASAN AND CICI_COMPILER_MSVC)
