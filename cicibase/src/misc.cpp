@@ -182,10 +182,17 @@ bool clearReadonlyAttribute(const std::filesystem::path&) {
     return true;
 }
 
-bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to) {
+bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to,
+                           unsigned long* errorCode = nullptr) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     std::error_code ec;
     std::filesystem::rename(from, to, ec);
     if (ec) {
+        if (errorCode != nullptr) {
+            *errorCode = static_cast<unsigned long>(ec.value());
+        }
         LogError << "rename failed, from:" << from.u8string() << " to:" << to.u8string()
                  << " error:" << ec.message() << logEnd;
         return false;
@@ -219,7 +226,11 @@ bool clearReadonlyAttribute(const std::filesystem::path& path) {
     return true;
 }
 
-bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to) {
+bool replaceFileAtomically(const std::filesystem::path& from, const std::filesystem::path& to,
+                           unsigned long* errorCode = nullptr) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     if (std::filesystem::exists(to)) {
         clearReadonlyAttribute(to);
     }
@@ -227,6 +238,9 @@ bool replaceFileAtomically(const std::filesystem::path& from, const std::filesys
     if (!MoveFileExW(from.wstring().c_str(), to.wstring().c_str(),
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
+        if (errorCode != nullptr) {
+            *errorCode = static_cast<unsigned long>(err);
+        }
         LogError << "MoveFileExW failed, from:" << from.u8string() << " to:" << to.u8string()
                  << " error:" << err << logEnd;
         return false;
@@ -359,8 +373,9 @@ const std::filesystem::path& FileSystemOp::remoteCachePath() {
 }
 
 bool FileSystemOp::replaceFileAtomically(const std::filesystem::path& from,
-                                         const std::filesystem::path& to) {
-    return ::replaceFileAtomically(from, to);
+                                         const std::filesystem::path& to,
+                                         unsigned long* errorCode) {
+    return ::replaceFileAtomically(from, to, errorCode);
 }
 
 bool FileSystemOp::isFileExists(const std::filesystem::path& file) {
@@ -433,10 +448,14 @@ bool FileSystemOp::storeJson(const std::filesystem::path& path, const nlohmann::
     return writeFile(path, content);
 }
 
-bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath) {
+bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::filesystem::path& dstPath,
+                            unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     LogDebug << "copyFile from:" << srcPath.u8string() << " to:" << dstPath.u8string() << logEnd;
     if (auto parentDir = dstPath.parent_path(); !std::filesystem::exists(parentDir)) {
-        if (!createDirectories(parentDir)) {
+        if (!createDirectories(parentDir, errorCode)) {
             return false;
         }
     }
@@ -448,6 +467,9 @@ bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::fil
     std::error_code ec;
     std::filesystem::copy_file(srcPath, dstPath, std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
+        if (errorCode != nullptr) {
+            *errorCode = static_cast<unsigned long>(ec.value());
+        }
 	    LogError << "copy_file failed, from:" << srcPath.u8string() << " to:" << dstPath.u8string()
                  << " error:" << ec.message() << logEnd;
         return false;
@@ -457,7 +479,10 @@ bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::fil
 }
 
 bool FileSystemOp::copyDirectory(const std::filesystem::path& srcDir, const std::filesystem::path& dstDir,
-                                  CopyDirProgressFuncU8 progress) {
+                                  CopyDirProgressFuncU8 progress, unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     if (!std::filesystem::exists(srcDir)) {
         LogError << srcDir.u8string() << " does not exist" << logEnd;
         return false;
@@ -472,7 +497,7 @@ bool FileSystemOp::copyDirectory(const std::filesystem::path& srcDir, const std:
         std::filesystem::path dstPath = dstDir / entry.path().lexically_relative(srcDir);
         bool isDir = std::filesystem::is_directory(entry.path());
         if (std::filesystem::is_regular_file(entry.path())) {
-            bool b = FileSystemOp::copyFile(entry.path(), dstPath);
+            bool b = FileSystemOp::copyFile(entry.path(), dstPath, errorCode);
             if (!b) {
                 LogError<<"copyFile failed, from:"<<entry.path().u8string()<<" to:"<<dstPath.u8string()<<logEnd;
                 return false;
@@ -480,7 +505,7 @@ bool FileSystemOp::copyDirectory(const std::filesystem::path& srcDir, const std:
         }
         else if (isDir) {
             if (!std::filesystem::exists(dstPath)) {
-                if (!createDirectories(dstPath)) {
+                if (!createDirectories(dstPath, errorCode)) {
                     return false;
                 }
             }
@@ -596,9 +621,13 @@ bool FileSystemOp::makeFileExecutable(const std::filesystem::path& file) {
 #endif
 }
 
-bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, uint32_t sz) {
+bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, uint32_t sz,
+                             unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
     if (auto parentDir = file.parent_path(); !parentDir.empty() && !std::filesystem::exists(parentDir)) {
-        if (!createDirectories(parentDir)) {
+        if (!createDirectories(parentDir, errorCode)) {
             return false;
         }
     }
@@ -608,11 +637,29 @@ bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, u
 
     std::ofstream ofs(tmpFile, std::ios::binary | std::ios::trunc);
     if (!ofs.is_open()) {
+        if (errorCode != nullptr) {
+#if CICI_OS_WINDOWS
+            *errorCode = static_cast<unsigned long>(::GetLastError());
+#elif CICI_OS_MACOS
+            *errorCode = static_cast<unsigned long>(errno);
+#else
+#error "Unsupported platform"
+#endif
+        }
         LogError << "open temp file failed:" << tmpFile.u8string() << logEnd;
 		return false;
 	}
     ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(sz));
     auto n = ofs.good() ? sz : 0;
+    if (n != sz && errorCode != nullptr) {
+#if CICI_OS_WINDOWS
+        *errorCode = static_cast<unsigned long>(::GetLastError());
+#elif CICI_OS_MACOS
+        *errorCode = static_cast<unsigned long>(errno);
+#else
+#error "Unsupported platform"
+#endif
+    }
     ofs.close();
 
 	if (n != sz) {
@@ -621,7 +668,7 @@ bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, u
         return false;
 	}
 
-    if (!replaceFileAtomically(tmpFile, file)) {
+    if (!replaceFileAtomically(tmpFile, file, errorCode)) {
         std::filesystem::remove(tmpFile, cleanupEc);
         return false;
     }
@@ -657,9 +704,10 @@ bool FileSystemOp::readFile(const std::filesystem::path &file, std::u8string &co
     return n == static_cast<size_t>(sz);
 }
 
-bool FileSystemOp::writeFile(const std::filesystem::path &file, const std::u8string &content) {
+bool FileSystemOp::writeFile(const std::filesystem::path &file, const std::u8string &content,
+                             unsigned long* errorCode) {
 	return writeFile(file, reinterpret_cast<uint8_t*>(const_cast<char8_t*>(content.data())), 
-	                 static_cast<uint32_t>(content.size()));
+	                 static_cast<uint32_t>(content.size()), errorCode);
 }
 
 bool FileSystemOp::appendFileAtomically(const std::filesystem::path& file, const std::u8string& content) {

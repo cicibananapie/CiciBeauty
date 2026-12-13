@@ -153,6 +153,27 @@ class WindowsCodeSigningTests(unittest.TestCase):
             with self.subTest(msg=msg):
                 self.assertFalse(self.signing.is_timestamp_failure(msg))
 
+    def test_cng_retry_skips_already_signed_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = [Path(directory) / name for name in ("a.dll", "b.dll", "c.dll")]
+            for p in files:
+                p.touch()
+            seen_batches = []
+
+            def fake_cng_sign(batch, sha1, ts_url, pin):
+                seen_batches.append(list(batch))
+                if len(seen_batches) == 1:
+                    batch[:] = batch[1:]
+                    return False, "HRESULT: 0x80096005", True
+                batch.clear()
+                return True, "ok", False
+
+            with mock.patch.object(self.signing, "get_saved_token_pin", return_value="123456"), mock.patch.object(self.signing, "sign_files_with_cng_pin", side_effect=fake_cng_sign), mock.patch.object(self.signing.time, "sleep"):
+                ok, _ = self.signing.sign_with_retries("signtool", files, "AB" * 20, ["http://ts1", "http://ts2"], 2)
+
+            self.assertTrue(ok)
+            self.assertEqual([[str(f) for f in files], [str(f) for f in files[1:]]], seen_batches)
+
 
 if __name__ == "__main__":
     unittest.main()

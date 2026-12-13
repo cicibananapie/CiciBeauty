@@ -32,11 +32,13 @@ public:
     static bool loadJson(const std::filesystem::path& path, nlohmann::json& j);
     static bool storeJson(const std::filesystem::path& path, const nlohmann::json& j);
     
-    static bool copyFile(const std::filesystem::path& src, const std::filesystem::path& dst);
+    static bool copyFile(const std::filesystem::path& src, const std::filesystem::path& dst,
+                         unsigned long* errorCode = nullptr);
 
     typedef std::function<void(const std::u8string& relativePath, bool isDir)> CopyDirProgressFuncU8;
     static bool copyDirectory(const std::filesystem::path& src, const std::filesystem::path& dst,
-                              CopyDirProgressFuncU8 progress = nullptr);
+                              CopyDirProgressFuncU8 progress = nullptr,
+                              unsigned long* errorCode = nullptr);
 
     typedef std::function<void(const std::u8string &relativePath)> VisitorFuncU8;
     static bool traverseDirectory(const std::filesystem::path &src, VisitorFuncU8 visitor);
@@ -50,14 +52,17 @@ public:
     
     static bool makeFileExecutable(const std::filesystem::path& file);
 
-    static bool writeFile(const std::filesystem::path &file, uint8_t *data, uint32_t sz);
+    static bool writeFile(const std::filesystem::path &file, uint8_t *data, uint32_t sz,
+                          unsigned long* errorCode = nullptr);
 
     static bool replaceFileAtomically(const std::filesystem::path& from,
-                                      const std::filesystem::path& to);
+                                      const std::filesystem::path& to,
+                                      unsigned long* errorCode = nullptr);
     
     // UTF-8 versions using std::u8string
     static bool readFile(const std::filesystem::path& file, std::u8string& content);
-    static bool writeFile(const std::filesystem::path &file, const std::u8string &content);
+    static bool writeFile(const std::filesystem::path &file, const std::u8string &content,
+                          unsigned long* errorCode = nullptr);
     static bool appendFileAtomically(const std::filesystem::path& file, const std::u8string& content);
     
     static bool createDirectories(const std::filesystem::path &p,

@@ -302,15 +302,16 @@ def sign_files_with_cng_pin(file_list, certificate_sha1, timestamp_url, pin):
             return False, f"Failed to acquire CNG private key (0x{err:08X}).", False
 
         pin_buf = ctypes.create_unicode_buffer(pin)
-        pin_bytes = (len(pin) + 1) * ctypes.sizeof(ctypes.c_wchar)
+        pin_bytes = ctypes.sizeof(pin_buf)
         status = ncrypt.NCryptSetProperty(hkey, "SmartCardPin", ctypes.byref(pin_buf), pin_bytes, 0) & 0xFFFFFFFF
         if status != 0:
             return False, f"Failed to set smart-card PIN via CNG (0x{status:08X}).", False
 
-        if not crypt32.CertSetCertificateContextProperty(cert_ctx, CERT_NCRYPT_KEY_HANDLE_PROP_ID, 0, hkey):
-            err = ctypes.get_last_error() & 0xFFFFFFFF
-            return False, f"Failed to bind authenticated CNG key to certificate context (0x{err:08X}).", False
-        attached_key = True
+        if caller_free.value:
+            if not crypt32.CertSetCertificateContextProperty(cert_ctx, CERT_NCRYPT_KEY_HANDLE_PROP_ID, 0, hkey):
+                err = ctypes.get_last_error() & 0xFFFFFFFF
+                return False, f"Failed to bind authenticated CNG key to certificate context (0x{err:08X}).", False
+            attached_key = True
 
         store_info = SIGNER_CERT_STORE_INFO(
             ctypes.sizeof(SIGNER_CERT_STORE_INFO), cert_ctx, SIGNER_CERT_POLICY_CHAIN, None
@@ -322,11 +323,12 @@ def sign_files_with_cng_pin(file_list, certificate_sha1, timestamp_url, pin):
             ctypes.sizeof(SIGNER_SIGNATURE_INFO), CALG_SHA_256, SIGNER_NO_ATTR, None, None, None
         )
 
-        for file_path in file_list:
-            index = wintypes.DWORD(0)
+        signed_count = 0
+        for index, file_path in enumerate(list(file_list)):
+            index_dword = wintypes.DWORD(0)
             file_info = SIGNER_FILE_INFO(ctypes.sizeof(SIGNER_FILE_INFO), str(file_path), None)
             subject_info = SIGNER_SUBJECT_INFO(
-                ctypes.sizeof(SIGNER_SUBJECT_INFO), ctypes.pointer(index),
+                ctypes.sizeof(SIGNER_SUBJECT_INFO), ctypes.pointer(index_dword),
                 SIGNER_SUBJECT_FILE, ctypes.pointer(file_info),
             )
             hr = mssign32.SignerSignEx2(
@@ -341,10 +343,15 @@ def sign_files_with_cng_pin(file_list, certificate_sha1, timestamp_url, pin):
                 None, None, None, None, None,
             ) & 0xFFFFFFFF
             if hr != 0:
+                if isinstance(file_list, list):
+                    file_list[:] = list(file_list)[index:]
                 msg = f"Failed during CNG signing of {file_path} with timestamp {timestamp_url}. HRESULT: 0x{hr:08X}"
                 return False, msg, is_timestamp_failure(msg)
+            signed_count += 1
 
-        return True, f"Success: Signed {len(file_list)} files (CNG Credential Manager PIN).", False
+        if isinstance(file_list, list):
+            file_list.clear()
+        return True, f"Success: Signed {signed_count} files (CNG Credential Manager PIN).", False
     finally:
         if cert_ctx and attached_key:
             crypt32.CertSetCertificateContextProperty(cert_ctx, CERT_NCRYPT_KEY_HANDLE_PROP_ID, 0, None)
@@ -374,7 +381,10 @@ def __sign_single_file(signtool_path, file_list, certificate_sha1, timestamp_url
 
     saved_pin = get_saved_token_pin(certificate_sha1)
     if saved_pin is not None:
-        return sign_files_with_cng_pin(valid_files, certificate_sha1, timestamp_url, saved_pin)
+        ok, message, retryable = sign_files_with_cng_pin(valid_files, certificate_sha1, timestamp_url, saved_pin)
+        if not ok and isinstance(file_list, list):
+            file_list[:] = valid_files
+        return ok, message, retryable
 
     cmd = [
         signtool_path,
@@ -402,6 +412,7 @@ def __sign_single_file(signtool_path, file_list, certificate_sha1, timestamp_url
 
 
 def sign_with_retries(signtool, file_list, certificate_sha1, timestamp_urls, retries_per_timestamp):
+    pending_files = list(file_list)
     last_message = ""
     total_attempts = len(timestamp_urls) * retries_per_timestamp
     attempt_index = 0
@@ -418,7 +429,7 @@ def sign_with_retries(signtool, file_list, certificate_sha1, timestamp_urls, ret
                     retries_per_timestamp,
                 )
             )
-            success, message, retryable = __sign_single_file(signtool, file_list, certificate_sha1, timestamp_url)
+            success, message, retryable = __sign_single_file(signtool, pending_files, certificate_sha1, timestamp_url)
             print(message)
             if success:
                 return True, message
