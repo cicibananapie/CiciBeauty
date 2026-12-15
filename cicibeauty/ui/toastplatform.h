@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: BANANAPIE LIMITED
+// SPDX-License-Identifier: GPL-2.0-or-later
+// See LICENSES/GPL-2.0-or-later.txt for the full license text.
+
+#pragma once
+
+#include <QPoint>
+#include <QRect>
+#include <QSize>
+#include <Qt>
+
+class QWidget;
+
+enum class ToastAnchorMode {
+    ObsCorner,
+    DesktopFallback,
+};
+
+namespace ToastPlatform {
+
+Qt::WindowFlags windowFlagsForMode(ToastAnchorMode mode);
+void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAnchorMode mode);
+void detachWindow(QWidget* toastWidget, QWidget* hostWindow);
+QPoint computeToastPosition(const QSize& toastSize, QWidget* hostWindow, ToastAnchorMode mode);
+bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect);
+bool isForegroundAppFullscreen(QWidget* hostWindow);
+
+} // namespace ToastPlatform
