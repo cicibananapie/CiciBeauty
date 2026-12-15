@@ -104,6 +104,12 @@ set(uicontroller_FILES
         ui/settingaccessoverlay.cpp
         ui/tipswidget.h
         ui/tipswidget.cpp
+        ui/toastplatform.h
+        ui/toastplatform.mm
+        ui/floatingtoastwidget.h
+        ui/floatingtoastwidget.cpp
+        ui/toastcontroller.h
+        ui/toastcontroller.cpp
         ui/subscriptionui.h
         ui/subscriptionui.cpp
         ui/subscriptionuiformatter.h
@@ -161,6 +167,7 @@ set(uicontroller_FILES
 
 if(CICI_OS_WINDOWS)
     set_source_files_properties(ui/gpurenderwidget.mm PROPERTIES LANGUAGE CXX)
+    set_source_files_properties(ui/toastplatform.mm PROPERTIES LANGUAGE CXX)
 endif()
         
 SOURCE_GROUP(ui FILES ${uicontroller_FILES})
@@ -360,6 +367,7 @@ if (CICI_OS_MACOS)
         $<$<CONFIG:RelWithDebInfo>:${libobs_LIB_DIRS}/Release/libobs.framework>
     )
     target_link_libraries(${TargetName} PRIVATE "-framework Cocoa")
+    target_link_libraries(${TargetName} PRIVATE "-framework CoreGraphics")
     target_link_libraries(${TargetName} PRIVATE "-framework QuartzCore")
     target_link_libraries(${TargetName} PRIVATE "-framework CoreVideo")
     target_link_libraries(${TargetName} PRIVATE "-framework OpenGL")
@@ -374,6 +382,7 @@ elseif(CICI_OS_WINDOWS)
     target_link_libraries(${TargetName} PRIVATE obs)
     target_link_libraries(${TargetName} PRIVATE obs-frontend-api)
     target_link_libraries(${TargetName} PRIVATE shlwapi.lib)
+    target_link_libraries(${TargetName} PRIVATE dwmapi)
     target_link_libraries(${TargetName} PRIVATE d3d11 dxgi)
 else()
 message(FATAL_ERROR "Unsupported platform: cicibeauty supports only Windows and macOS")
@@ -552,6 +561,45 @@ if(CICI_BUILD_TESTS)
             "PATH=path_list_prepend:${QT_PATH}/bin")
     elseif(CICI_OS_MACOS)
         set_tests_properties(updatenotice_ui_tests PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+    endif()
+
+    add_executable(toast_ui_tests
+        tests/toast_ui_tests.cpp
+        ui/toastplatform.h
+        ui/toastplatform.mm
+        ui/floatingtoastwidget.h
+        ui/floatingtoastwidget.cpp
+        ui/toastcontroller.h
+        ui/toastcontroller.cpp
+    )
+    target_include_directories(toast_ui_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${3RD_DIR}/include
+        ${3RD_DIR}/spdlog/include
+    )
+    if(Qt6_FOUND)
+        target_link_libraries(toast_ui_tests PRIVATE Qt6::Widgets)
+    else()
+        target_link_libraries(toast_ui_tests PRIVATE Qt5::Widgets)
+    endif()
+    target_link_libraries(toast_ui_tests PRIVATE cicibase ciciglobal_pch)
+    if(CICI_OS_MACOS)
+        target_link_libraries(toast_ui_tests PRIVATE "-framework Cocoa" "-framework CoreGraphics")
+    elseif(CICI_OS_WINDOWS)
+        target_link_libraries(toast_ui_tests PRIVATE dwmapi)
+    else()
+        message(FATAL_ERROR "Unsupported platform: cicibeauty supports only Windows and macOS")
+    endif()
+    cici_apply_debug_symbol_policy(toast_ui_tests)
+    add_test(NAME toast_ui_tests COMMAND toast_ui_tests)
+    set_tests_properties(toast_ui_tests PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_PLUGIN_PATH=${QT_PATH}/plugins")
+    if(CICI_OS_WINDOWS)
+        set_tests_properties(toast_ui_tests PROPERTIES ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${QT_PATH}/bin")
+    elseif(CICI_OS_MACOS)
+        set_tests_properties(toast_ui_tests PROPERTIES ENVIRONMENT
             "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
     endif()
 

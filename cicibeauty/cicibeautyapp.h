@@ -36,6 +36,7 @@ class SettingController;
 class SourceListCiciStatusController;
 class SubscriptionController;
 class TipsWidget;
+class ToastController;
 class UpdateClient;
 class QWidget;
 typedef struct obs_data obs_data_t;
@@ -67,6 +68,7 @@ public:
     ISettingConfig* settingConfig() const override;
     const EffectCatalog* effectCatalog() const override;
     SubscriptionController* subscriptionController() const override;
+    ToastController* toastController() const;
     CiciRoute::FeatureRouter* featureRouter() const override;
 
     void showCici();
@@ -122,6 +124,7 @@ private:
 
     void addToolMenuItem();
     bool ensureSourceListCiciStatusAttached();
+    bool ensureToastControllerAttached();
     void autoLogin();
     void showLoginWindow();
     void promptLoginOnStartupIfNeeded();
@@ -167,6 +170,7 @@ private:
     QPointer<SettingController> settingWidget_;
     std::unique_ptr<ContextBarEntryController> contextBarEntry_;
     std::unique_ptr<SourceListCiciStatusController> sourceListCiciStatus_;
+    std::unique_ptr<ToastController> toastController_;
     std::unique_ptr<AssetsMgr> assets_;
     std::unique_ptr<UpdateClient> updater_;
     std::unique_ptr<LoginLogic> loginLogic_;

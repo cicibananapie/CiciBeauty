@@ -64,6 +64,7 @@
 #include "ui/settingcontroller.h"
 #include "ui/sourcelistcicistatuscontroller.h"
 #include "ui/tipswidget.h"
+#include "ui/toastcontroller.h"
 #include "update/updateclient.h"
 
 namespace {
@@ -420,6 +421,10 @@ SubscriptionController* CiciBeautyApp::subscriptionController() const {
     return subscriptionController_.get();
 }
 
+ToastController* CiciBeautyApp::toastController() const {
+    return toastController_.get();
+}
+
 CiciRoute::FeatureRouter* CiciBeautyApp::featureRouter() const {
     return featureRouter_.get();
 }
@@ -589,6 +594,9 @@ void CiciBeautyApp::ensureDockCreated() {
     if (auto* dock = mainWin->findChild<QDockWidget*>(kDockId);
         dock != nullptr) {
         applyCiciWindowIcon(dock);
+        if (toastController_ != nullptr) {
+            toastController_->setSettingsDock(dock);
+        }
         QObject::connect(dock->toggleViewAction(),
                          &QAction::triggered,
                          this,
@@ -622,6 +630,30 @@ bool CiciBeautyApp::ensureSourceListCiciStatusAttached() {
     }
 
     return sourceListCiciStatus_->attach();
+}
+
+bool CiciBeautyApp::ensureToastControllerAttached() {
+    if (toastController_ == nullptr) {
+        ToastController::Dependencies deps;
+        deps.obsMainWindow = []() {
+            return reinterpret_cast<QWidget*>(obs_frontend_get_main_window());
+        };
+        deps.isStreamingActive = []() {
+            return obs_frontend_streaming_active();
+        };
+        deps.isRecordingActive = []() {
+            return obs_frontend_recording_active();
+        };
+        toastController_ = std::make_unique<ToastController>(std::move(deps));
+    }
+
+    const bool attached = toastController_->attach();
+    if (auto* mainWin = reinterpret_cast<QMainWindow*>(obs_frontend_get_main_window()); mainWin != nullptr) {
+        if (auto* dock = mainWin->findChild<QDockWidget*>(kDockId); dock != nullptr) {
+            toastController_->setSettingsDock(dock);
+        }
+    }
+    return attached;
 }
 
 void CiciBeautyApp::onUISelectedSourceChanged(const std::u8string &id) {
@@ -894,6 +926,7 @@ void CiciBeautyApp::stopGlobalServices() {
         }
     });
     runShutdownPhase("obs_ui", [this]() {
+        toastController_.reset();
         contextBarEntry_.reset();
         sourceListCiciStatus_.reset();
         setCurrentInstance(nullptr);
@@ -1357,12 +1390,20 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
         addToolMenuItem();
         ensureContextBarEntryAttached();
         ensureSourceListCiciStatusAttached();
+        ensureToastControllerAttached();
         QObject::connect(loginLogic_.get(), &LoginLogic::manualLoginRequired,
                          this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
         QObject::connect(loginLogic_.get(), &LoginLogic::loginFailed,
                          this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
         promptLoginOnStartupIfNeeded();
         checkUpdate();
+    } else if (event == OBS_FRONTEND_EVENT_STREAMING_STARTED ||
+               event == OBS_FRONTEND_EVENT_STREAMING_STOPPED ||
+               event == OBS_FRONTEND_EVENT_RECORDING_STARTED ||
+               event == OBS_FRONTEND_EVENT_RECORDING_STOPPED) {
+        if (toastController_ != nullptr) {
+            toastController_->onStreamingOrRecordingStateChanged();
+        }
     } else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
         for (const auto& instance : filters_) {
             instance->obsInfo()->refreshSceneBinding();
