@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <vector>
+
 #include <QPoint>
 #include <QRect>
 #include <QSize>
@@ -24,5 +26,11 @@ void detachWindow(QWidget* toastWidget, QWidget* hostWindow);
 QPoint computeToastPosition(const QSize& toastSize, QWidget* hostWindow, ToastAnchorMode mode);
 bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect);
 bool isForegroundAppFullscreen(QWidget* hostWindow);
+
+namespace detail {
+QPoint clampToastPositionToScreen(const QSize& toastSize, const QRect& hostFrame, const QRect& screenAvailable,
+                                  ToastAnchorMode mode);
+bool isRectOccludedByUpperRects(const QRect& targetRect, const std::vector<QRect>& upperRects);
+} // namespace detail
 
 } // namespace ToastPlatform

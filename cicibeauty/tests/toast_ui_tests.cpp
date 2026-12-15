@@ -108,6 +108,99 @@ QLabel* findLabelByObjectName(QWidget& root, const QString& objectName) {
     return nullptr;
 }
 
+void testMultiMonitorPositionAndClamping() {
+    const QSize toastSize(340, 96);
+
+    // 1. Primary screen ObsCorner: anchored near bottom-right of host window, strictly inside screen.
+    {
+        const QRect screen(0, 0, 1920, 1040);
+        const QRect host(100, 80, 1280, 720);
+        const QPoint pos = ToastPlatform::detail::clampToastPositionToScreen(toastSize, host, screen,
+                                                                     ToastAnchorMode::ObsCorner);
+        const QRect placed(pos, toastSize);
+        CHECK(screen.contains(placed));
+        CHECK(placed.right() < host.right());
+        CHECK(placed.bottom() < host.bottom());
+        CHECK(placed.right() >= host.right() - 32);
+        CHECK(placed.bottom() >= host.bottom() - 48);
+    }
+
+    // 2. Secondary monitor to the left / above primary (negative coordinates).
+    {
+        const QRect leftScreen(-1920, -200, 1920, 1080);
+        const QRect host(-1700, -120, 1200, 760);
+        const QPoint pos = ToastPlatform::detail::clampToastPositionToScreen(toastSize, host, leftScreen,
+                                                                     ToastAnchorMode::ObsCorner);
+        const QRect placed(pos, toastSize);
+        CHECK(leftScreen.contains(placed));
+        CHECK(placed.left() < 0 && placed.right() < 0);
+        CHECK(placed.right() < host.right());
+        CHECK(placed.bottom() < host.bottom());
+    }
+
+    // 3. Host dragged partially off the right/bottom edges -> toast clamped cleanly inside available screen.
+    {
+        const QRect screen(0, 0, 1920, 1040);
+        const QRect offscreenHost(1500, 800, 900, 600);
+        const QPoint pos = ToastPlatform::detail::clampToastPositionToScreen(toastSize, offscreenHost, screen,
+                                                                     ToastAnchorMode::ObsCorner);
+        const QRect placed(pos, toastSize);
+        CHECK(screen.contains(placed));
+        CHECK(placed.right() <= screen.right());
+        CHECK(placed.bottom() <= screen.bottom());
+    }
+
+    // 4. DesktopFallback anchors to platform-native corner within screenAvailable.
+    {
+        const QRect screen(0, 25, 1920, 1015);
+        const QPoint pos = ToastPlatform::detail::clampToastPositionToScreen(toastSize, QRect(), screen,
+                                                                     ToastAnchorMode::DesktopFallback);
+        const QRect placed(pos, toastSize);
+        CHECK(screen.contains(placed));
+        CHECK(placed.right() >= screen.right() - 32);
+#if CICI_OS_MACOS
+        CHECK(placed.top() <= screen.top() + 32);
+#elif CICI_OS_WINDOWS
+        CHECK(placed.bottom() >= screen.bottom() - 32);
+#else
+#error "Unsupported platform"
+#endif
+    }
+}
+
+void testMultiRectOcclusionGeometry() {
+    const QRect target(100, 100, 200, 100); // area = 20,000
+
+    // Empty target or no upper rects -> not occluded.
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(QRect(), {QRect(0, 0, 500, 500)}));
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(target, {}));
+
+    // Disjoint upper rect -> not occluded.
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(target, {QRect(400, 400, 300, 300)}));
+
+    // Single upper rect covering 20% (80% visible >= 70%) -> not occluded.
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(target, {QRect(100, 100, 40, 100)}));
+
+    // Single upper rect covering 35% (65% visible < 70%) -> occluded.
+    CHECK(ToastPlatform::detail::isRectOccludedByUpperRects(target, {QRect(100, 100, 70, 100)}));
+
+    // Full cover -> occluded.
+    CHECK(ToastPlatform::detail::isRectOccludedByUpperRects(target, {QRect(0, 0, 800, 600)}));
+
+    // Two disjoint upper rects covering 20% + 20% = 40% (60% visible < 70%) -> occluded.
+    CHECK(ToastPlatform::detail::isRectOccludedByUpperRects(
+        target, {QRect(100, 100, 40, 100), QRect(260, 100, 40, 100)}));
+
+    // Two overlapping upper rects covering the SAME 20% strip (union = 20%, 80% visible >= 70%) -> NOT occluded.
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(
+        target, {QRect(100, 100, 40, 100), QRect(90, 90, 50, 120)}));
+
+    // Negative multi-monitor coordinates.
+    const QRect negTarget(-500, -300, 200, 100);
+    CHECK(!ToastPlatform::detail::isRectOccludedByUpperRects(negTarget, {QRect(-500, -300, 40, 100)}));
+    CHECK(ToastPlatform::detail::isRectOccludedByUpperRects(negTarget, {QRect(-500, -300, 80, 100)}));
+}
+
 void testSettingsDockVisibilityRules() {
     // Docked inside OBS.
     CHECK(isSettingsDockEffectivelyVisible(true, false, false, true, false));
@@ -685,6 +778,8 @@ int main(int argc, char* argv[]) {
     LogImpl::instance().init();
     initCiciBase();
 
+    testMultiMonitorPositionAndClamping();
+    testMultiRectOcclusionGeometry();
     testSettingsDockVisibilityRules();
     testEvaluateToastDecisionTree();
     testFloatingToastWidgetContentAndAttributes();
