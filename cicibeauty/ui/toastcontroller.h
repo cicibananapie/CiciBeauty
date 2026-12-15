@@ -33,42 +33,22 @@ struct ToastRequest {
     std::function<void(ToastAnchorMode, ToastDismissReason)> onDismissed;
 };
 
-struct ToastEnvironment {
-    bool settingsWindowVisible = false;
-    bool obsWindowVisible = false;
-    bool obsWindowMinimized = false;
-    bool obsToastAreaOccluded = false;
-    bool streamingActive = false;
-    bool recordingActive = false;
-    bool foregroundFullscreen = false;
-};
-
-enum class ToastDecision {
-    Suppress,
-    ShowObsCorner,
-    ShowDesktopFallback,
-    DeferPending,
-};
-
-bool isSettingsDockEffectivelyVisible(bool dockVisible, bool dockMinimized, bool dockFloating, bool obsVisible,
-                                      bool obsMinimized);
-ToastDecision evaluateToastDecision(const ToastEnvironment& env, bool allowDesktopFallback, bool deferWhenSuppressed);
-
 class ToastController final : public QObject {
     Q_OBJECT
 
 public:
     struct Dependencies {
+        // Required host callbacks injected by the OBS plugin (or stubbed in automated tests).
         std::function<QWidget*()> obsMainWindow;
-        std::function<bool()> isSettingsWindowVisible;
         std::function<bool()> isStreamingActive;
         std::function<bool()> isRecordingActive;
+
+        // Optional overrides for automated tests; leave empty in production to query settingsDock_ and ToastPlatform.
+        std::function<bool()> isSettingsWindowVisible;
         std::function<bool(QWidget*, const QRect&)> isWindowRectOccluded;
         std::function<bool(QWidget*)> isForegroundAppFullscreen;
-        bool registerObsFrontendCallback = true;
     };
 
-    explicit ToastController(QObject* parent = nullptr);
     explicit ToastController(Dependencies deps, QObject* parent = nullptr);
     ~ToastController() override;
 
@@ -78,12 +58,33 @@ public:
     void setSettingsDock(QDockWidget* dock);
     void show(const ToastRequest& request);
     void dismiss(bool animated = false);
+    void onStreamingOrRecordingStateChanged();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    // White-box test seam for automated unit tests.
     friend struct ToastControllerTestAccess;
+
+    struct Environment {
+        bool settingsWindowVisible = false;
+        bool obsWindowVisible = false;
+        bool obsWindowMinimized = false;
+        bool obsToastAreaOccluded = false;
+        bool streamingActive = false;
+        bool recordingActive = false;
+        bool foregroundFullscreen = false;
+    };
+
+    enum class Decision {
+        Suppress,
+        ShowObsCorner,
+        ShowDesktopFallback,
+        DeferPending,
+    };
+
+    static Decision evaluateDecision(const Environment& env, bool allowDesktopFallback, bool deferWhenSuppressed);
 
     QWidget* obsMainWindow() const;
     bool isSettingsWindowVisible() const;
@@ -92,21 +93,18 @@ private:
     bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect) const;
     bool isForegroundAppFullscreen(QWidget* hostWindow) const;
 
-    ToastEnvironment captureEnvironment(const QSize& toastSize) const;
+    Environment captureEnvironment(const QSize& toastSize) const;
     QSize measureToastSize(const ToastRequest& request) const;
-    void presentRequest(const ToastRequest& request, ToastAnchorMode mode, int autoHideMsOverride, bool notifyShown);
+    void presentRequest(const ToastRequest& request, ToastAnchorMode mode, bool notifyShown);
     void destroyActiveToast(ToastDismissReason reason, bool animated, bool notifyDismissed);
     void repositionActiveToast();
     void reevaluateState();
     void tryFlushPending();
     void updateDesktopGuardTimer();
     void onSettingsDockVisibilityChanged(bool visible);
-    void onObsFrontendStreamingOrRecordingChanged();
 
 private:
     Dependencies deps_;
-    bool attached_ = false;
-    bool frontendCallbackRegistered_ = false;
     QPointer<QWidget> attachedObsWindow_;
     QPointer<QDockWidget> settingsDock_;
     bool settingsDockVisible_ = false;

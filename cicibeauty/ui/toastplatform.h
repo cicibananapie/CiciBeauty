@@ -28,6 +28,7 @@ bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect);
 bool isForegroundAppFullscreen(QWidget* hostWindow);
 
 namespace detail {
+// Pure geometry helpers used by runtime code and exposed here for automated unit tests.
 QPoint clampToastPositionToScreen(const QSize& toastSize, const QRect& hostFrame, const QRect& screenAvailable,
                                   ToastAnchorMode mode);
 bool isRectOccludedByUpperRects(const QRect& targetRect, const std::vector<QRect>& upperRects);

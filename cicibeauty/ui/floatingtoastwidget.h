@@ -35,7 +35,7 @@ public:
 
     void setContent(ToastTone tone, const QString& title, const QString& message, const QString& actionText,
                     int autoHideMs);
-    void startPresentation(int autoHideMsOverride = -1);
+    void startPresentation();
     void dismiss(ToastDismissReason reason, bool animated = true);
     int remainingAutoHideMs() const;
 
