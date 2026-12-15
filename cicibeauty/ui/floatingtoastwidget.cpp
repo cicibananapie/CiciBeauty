@@ -189,7 +189,14 @@ void FloatingToastWidget::setContent(ToastTone tone, const QString& title, const
     actionButton_->setVisible(!actionText.isEmpty());
 
     updateToneStyle();
-    adjustSize();
+    // Lock both min and max size after layout so macOS Fullscreen Spaces cannot stretch the window vertically.
+    setMinimumHeight(0);
+    setMaximumHeight(QWIDGETSIZE_MAX);
+    if (layout() != nullptr) {
+        layout()->activate();
+    }
+    const int targetHeight = (std::max)(minimumSizeHint().height(), sizeHint().height());
+    setFixedSize(kToastWidth, (std::max)(1, targetHeight));
     update();
 }
 

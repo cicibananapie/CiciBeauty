@@ -163,7 +163,8 @@ bool ToastController::eventFilter(QObject* watched, QEvent* event) {
             reevaluateState();
             break;
         case QEvent::WindowDeactivate:
-            QTimer::singleShot(0, this, [this]() {
+            // Delay 50ms so the newly activated app finishes rising above OBS in the OS Z-order before we probe occlusion.
+            QTimer::singleShot(50, this, [this]() {
                 reevaluateState();
             });
             break;
@@ -263,6 +264,8 @@ void ToastController::presentRequest(const ToastRequest& request, ToastAnchorMod
     auto* toast = new FloatingToastWidget(parentWidget, ToastPlatform::windowFlagsForMode(mode));
     toast->setContent(request.tone, request.title, request.message, request.actionText, request.autoHideMs);
 
+    // Start hidden at opacity 0 and move before show() to avoid a first-frame flash at (0,0) and pick the right monitor DPI on Windows.
+    toast->setWindowOpacity(0.0);
     const QPoint pos = ToastPlatform::computeToastPosition(toast->size(), obsWin, mode);
     toast->move(pos);
 
@@ -298,6 +301,10 @@ void ToastController::presentRequest(const ToastRequest& request, ToastAnchorMod
     });
 
     ToastPlatform::showWithoutActivating(toast, obsWin, mode);
+    // macOS Fullscreen Spaces can ignore pre-show move() and force-center new windows; restore pos if overridden.
+    if (toast->pos() != pos) {
+        toast->move(pos);
+    }
     toast->startPresentation();
     updateDesktopGuardTimer();
 
@@ -413,7 +420,18 @@ void ToastController::updateDesktopGuardTimer() {
 
 void ToastController::onSettingsDockVisibilityChanged(bool visible) {
     settingsDockVisible_ = visible;
+    if (!visible) {
+        return;
+    }
     if (isSettingsWindowVisible()) {
         dismiss(false);
+        return;
     }
+    // Qt emits Show/visibilityChanged synchronously inside dock->show() before macOS maps a floating NSWindow to WindowServer;
+    // re-check after 50ms once native isVisible/occlusionState settles.
+    QTimer::singleShot(50, this, [this]() {
+        if (isSettingsWindowVisible()) {
+            dismiss(false);
+        }
+    });
 }

@@ -232,6 +232,10 @@ void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAncho
 
     [toastWin setHidesOnDeactivate:NO];
     [toastWin setHasShadow:YES];
+    // Mirror Qt's fixed size at the NSWindow level so macOS Fullscreen Spaces cannot resize the toast.
+    const NSSize fixedSize = NSMakeSize(toastWidget->width(), toastWidget->height());
+    [toastWin setContentMinSize:fixedSize];
+    [toastWin setContentMaxSize:fixedSize];
 
     if (mode == ToastAnchorMode::ObsCorner) {
         NSWindow* hostWin = nativeNSWindow(hostWindow);
@@ -241,7 +245,9 @@ void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAncho
                 [currentParent removeChildWindow:toastWin];
             }
             [toastWin setLevel:[hostWin level]];
-            [toastWin setCollectionBehavior:NSWindowCollectionBehaviorTransient];
+            // Mark as FullScreenAuxiliary so the toast can overlay a fullscreen OBS Space without being tiled/stretched.
+            [toastWin setCollectionBehavior:(NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                             NSWindowCollectionBehaviorTransient)];
             if ([toastWin parentWindow] != hostWin) {
                 [hostWin addChildWindow:toastWin ordered:NSWindowAbove];
             }
