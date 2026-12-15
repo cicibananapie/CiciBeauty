@@ -6,7 +6,6 @@
 
 #include <algorithm>
 
-#include <QDockWidget>
 #include <QEvent>
 #include <QTimer>
 #include <QWidget>
@@ -17,22 +16,13 @@ constexpr int kDesktopGuardIntervalMs = 500;
 
 } // namespace
 
-ToastController::Decision ToastController::evaluateDecision(const Environment& env, bool allowDesktopFallback,
-                                                            bool deferWhenSuppressed) {
-    if (env.settingsWindowVisible) {
-        return Decision::Suppress;
+ToastController::Decision ToastController::evaluateDecision(const Environment& env) {
+    if (env.hostScreenHasFullscreenWindow) {
+        return Decision::DeferPending;
     }
 
     const bool obsCornerAvailable = env.obsWindowVisible && !env.obsWindowMinimized && !env.obsToastAreaOccluded;
-    if (obsCornerAvailable) {
-        return Decision::ShowObsCorner;
-    }
-
-    if (env.streamingActive || env.recordingActive || env.foregroundFullscreen) {
-        return deferWhenSuppressed ? Decision::DeferPending : Decision::Suppress;
-    }
-
-    return allowDesktopFallback ? Decision::ShowDesktopFallback : Decision::Suppress;
+    return obsCornerAvailable ? Decision::ShowObsCorner : Decision::ShowDesktopFallback;
 }
 
 ToastController::ToastController(Dependencies deps, QObject* parent)
@@ -67,80 +57,45 @@ bool ToastController::attach() {
 void ToastController::detach() {
     desktopGuardTimer_->stop();
     pendingRequest_.reset();
+    pendingToastSize_ = QSize();
     destroyActiveToast(ToastDismissReason::Programmatic, false, false);
 
     if (attachedObsWindow_ != nullptr) {
         attachedObsWindow_->removeEventFilter(this);
         attachedObsWindow_.clear();
     }
-
-    if (settingsDock_ != nullptr) {
-        settingsDock_->removeEventFilter(this);
-        disconnect(settingsDock_, nullptr, this, nullptr);
-        settingsDock_.clear();
-    }
-    settingsDockVisible_ = false;
-}
-
-void ToastController::setSettingsDock(QDockWidget* dock) {
-    if (settingsDock_ == dock) {
-        return;
-    }
-
-    if (settingsDock_ != nullptr) {
-        settingsDock_->removeEventFilter(this);
-        disconnect(settingsDock_, nullptr, this, nullptr);
-    }
-
-    settingsDock_ = dock;
-    settingsDockVisible_ = dock != nullptr && dock->isVisible();
-
-    if (settingsDock_ != nullptr) {
-        settingsDock_->installEventFilter(this);
-        connect(settingsDock_, &QDockWidget::visibilityChanged, this, [this](bool visible) {
-            onSettingsDockVisibilityChanged(visible);
-        });
-        connect(settingsDock_, &QDockWidget::topLevelChanged, this, [this](bool) {
-            onSettingsDockVisibilityChanged(settingsDock_ != nullptr && settingsDock_->isVisible());
-        });
-    }
 }
 
 void ToastController::show(const ToastRequest& request) {
     const QSize toastSize = measureToastSize(request);
     const Environment env = captureEnvironment(toastSize);
-    const Decision decision = evaluateDecision(env, request.allowDesktopFallback, request.deferWhenSuppressed);
+    const Decision decision = evaluateDecision(env);
 
     switch (decision) {
     case Decision::ShowObsCorner:
         pendingRequest_.reset();
+        pendingToastSize_ = QSize();
         presentRequest(request, ToastAnchorMode::ObsCorner, true);
         break;
     case Decision::ShowDesktopFallback:
         pendingRequest_.reset();
+        pendingToastSize_ = QSize();
         presentRequest(request, ToastAnchorMode::DesktopFallback, true);
         break;
     case Decision::DeferPending:
         destroyActiveToast(ToastDismissReason::Replaced, false, true);
         pendingRequest_ = request;
+        pendingToastSize_ = toastSize;
         updateDesktopGuardTimer();
-        break;
-    case Decision::Suppress:
-        if (env.settingsWindowVisible) {
-            dismiss(false);
-        }
         break;
     }
 }
 
 void ToastController::dismiss(bool animated) {
     pendingRequest_.reset();
+    pendingToastSize_ = QSize();
     destroyActiveToast(ToastDismissReason::Programmatic, animated, true);
     updateDesktopGuardTimer();
-}
-
-void ToastController::onStreamingOrRecordingStateChanged() {
-    reevaluateState();
 }
 
 bool ToastController::eventFilter(QObject* watched, QEvent* event) {
@@ -171,11 +126,6 @@ bool ToastController::eventFilter(QObject* watched, QEvent* event) {
         default:
             break;
         }
-    } else if (watched == settingsDock_.data()) {
-        if (event->type() == QEvent::Show || event->type() == QEvent::Hide ||
-            event->type() == QEvent::WindowStateChange) {
-            onSettingsDockVisibilityChanged(settingsDock_ != nullptr && settingsDock_->isVisible());
-        }
     }
 
     return QObject::eventFilter(watched, event);
@@ -185,30 +135,6 @@ QWidget* ToastController::obsMainWindow() const {
     return deps_.obsMainWindow ? deps_.obsMainWindow() : nullptr;
 }
 
-bool ToastController::isSettingsWindowVisible() const {
-    if (deps_.isSettingsWindowVisible) {
-        return deps_.isSettingsWindowVisible();
-    }
-    if (settingsDock_ == nullptr || !settingsDockVisible_ || !settingsDock_->isVisible() ||
-        settingsDock_->isMinimized()) {
-        return false;
-    }
-    QWidget* dockHostWindow = settingsDock_->window();
-    if (dockHostWindow == nullptr || !dockHostWindow->isVisible() || dockHostWindow->isMinimized()) {
-        return false;
-    }
-    const QRect dockGlobalRect(settingsDock_->mapToGlobal(QPoint(0, 0)), settingsDock_->size());
-    return !isWindowRectOccluded(dockHostWindow, dockGlobalRect);
-}
-
-bool ToastController::isStreamingActive() const {
-    return deps_.isStreamingActive ? deps_.isStreamingActive() : false;
-}
-
-bool ToastController::isRecordingActive() const {
-    return deps_.isRecordingActive ? deps_.isRecordingActive() : false;
-}
-
 bool ToastController::isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect) const {
     if (deps_.isWindowRectOccluded) {
         return deps_.isWindowRectOccluded(hostWindow, globalRect);
@@ -216,32 +142,26 @@ bool ToastController::isWindowRectOccluded(QWidget* hostWindow, const QRect& glo
     return ToastPlatform::isWindowRectOccluded(hostWindow, globalRect);
 }
 
-bool ToastController::isForegroundAppFullscreen(QWidget* hostWindow) const {
-    if (deps_.isForegroundAppFullscreen) {
-        return deps_.isForegroundAppFullscreen(hostWindow);
+bool ToastController::hasFullscreenWindowOnHostScreen(QWidget* hostWindow) const {
+    if (deps_.hasFullscreenWindowOnHostScreen) {
+        return deps_.hasFullscreenWindowOnHostScreen(hostWindow);
     }
-    return ToastPlatform::isForegroundAppFullscreen(hostWindow);
+    return ToastPlatform::hasFullscreenWindowOnHostScreen(hostWindow);
 }
 
 ToastController::Environment ToastController::captureEnvironment(const QSize& toastSize) const {
     Environment env;
-    env.settingsWindowVisible = isSettingsWindowVisible();
-    if (env.settingsWindowVisible) {
+    QWidget* obsWin = obsMainWindow();
+    env.hostScreenHasFullscreenWindow = hasFullscreenWindowOnHostScreen(obsWin);
+    if (env.hostScreenHasFullscreenWindow) {
         return env;
     }
-    QWidget* obsWin = obsMainWindow();
+
     env.obsWindowVisible = obsWin != nullptr && obsWin->isVisible();
     env.obsWindowMinimized = obsWin != nullptr && obsWin->isMinimized();
-    env.streamingActive = isStreamingActive();
-    env.recordingActive = isRecordingActive();
-
     if (env.obsWindowVisible && !env.obsWindowMinimized) {
         const QPoint obsCornerPos = ToastPlatform::computeToastPosition(toastSize, obsWin, ToastAnchorMode::ObsCorner);
         env.obsToastAreaOccluded = isWindowRectOccluded(obsWin, QRect(obsCornerPos, toastSize));
-    }
-
-    if (!env.obsWindowVisible || env.obsWindowMinimized || env.obsToastAreaOccluded) {
-        env.foregroundFullscreen = isForegroundAppFullscreen(obsWin);
     }
 
     return env;
@@ -356,7 +276,9 @@ void ToastController::repositionActiveToast() {
         return;
     }
     const QPoint pos = ToastPlatform::computeToastPosition(activeToast_->size(), obsMainWindow(), *activeMode_);
-    activeToast_->move(pos);
+    if (activeToast_->pos() != pos) {
+        activeToast_->move(pos);
+    }
 }
 
 void ToastController::reevaluateState() {
@@ -364,8 +286,7 @@ void ToastController::reevaluateState() {
         const ToastRequest currentRequest = *activeRequest_;
         const ToastAnchorMode currentMode = *activeMode_;
         const Environment env = captureEnvironment(activeToast_->size());
-        const Decision decision =
-            evaluateDecision(env, currentRequest.allowDesktopFallback, currentRequest.deferWhenSuppressed);
+        const Decision decision = evaluateDecision(env);
 
         if (decision == Decision::ShowObsCorner || decision == Decision::ShowDesktopFallback) {
             const ToastAnchorMode targetMode =
@@ -380,22 +301,21 @@ void ToastController::reevaluateState() {
                 destroyActiveToast(ToastDismissReason::Replaced, false, false);
                 presentRequest(updated, targetMode, false);
             }
-        } else if (decision == Decision::DeferPending) {
+        } else {
+            const QSize currentSize = activeToast_->size();
             ToastRequest deferred = currentRequest;
             if (deferred.autoHideMs > 0) {
                 deferred.autoHideMs = (std::max)(1, activeToast_->remainingAutoHideMs());
             }
             destroyActiveToast(ToastDismissReason::Programmatic, false, false);
             pendingRequest_ = std::move(deferred);
-            updateDesktopGuardTimer();
-        } else {
-            destroyActiveToast(ToastDismissReason::Programmatic, false, true);
+            pendingToastSize_ = currentSize;
             updateDesktopGuardTimer();
         }
-        return;
     }
-
-    tryFlushPending();
+    else {
+        tryFlushPending();
+    }
 }
 
 void ToastController::tryFlushPending() {
@@ -403,12 +323,27 @@ void ToastController::tryFlushPending() {
         return;
     }
 
-    const ToastRequest candidate = *pendingRequest_;
-    show(candidate);
+    const QSize toastSize = pendingToastSize_.isValid() ? pendingToastSize_ : measureToastSize(*pendingRequest_);
+    const Environment env = captureEnvironment(toastSize);
+    const Decision decision = evaluateDecision(env);
+
+    if (decision == Decision::DeferPending) {
+        return;
+    }
+
+    const ToastRequest candidate = std::move(*pendingRequest_);
+    pendingRequest_.reset();
+    pendingToastSize_ = QSize();
+
+    const ToastAnchorMode mode =
+        (decision == Decision::ShowObsCorner) ? ToastAnchorMode::ObsCorner : ToastAnchorMode::DesktopFallback;
+    presentRequest(candidate, mode, true);
 }
 
 void ToastController::updateDesktopGuardTimer() {
-    const bool needGuard = activeToast_ != nullptr && activeMode_ == ToastAnchorMode::DesktopFallback;
+    // Poll external Z-order / fullscreen state whenever a toast is active or pending, and stop
+    // completely when idle (zero background polling when no notification is alive).
+    const bool needGuard = activeToast_ != nullptr || pendingRequest_.has_value();
     if (needGuard) {
         if (!desktopGuardTimer_->isActive()) {
             desktopGuardTimer_->start();
@@ -416,22 +351,4 @@ void ToastController::updateDesktopGuardTimer() {
     } else if (desktopGuardTimer_->isActive()) {
         desktopGuardTimer_->stop();
     }
-}
-
-void ToastController::onSettingsDockVisibilityChanged(bool visible) {
-    settingsDockVisible_ = visible;
-    if (!visible) {
-        return;
-    }
-    if (isSettingsWindowVisible()) {
-        dismiss(false);
-        return;
-    }
-    // Qt emits Show/visibilityChanged synchronously inside dock->show() before macOS maps a floating NSWindow to WindowServer;
-    // re-check after 50ms once native isVisible/occlusionState settles.
-    QTimer::singleShot(50, this, [this]() {
-        if (isSettingsWindowVisible()) {
-            dismiss(false);
-        }
-    });
 }

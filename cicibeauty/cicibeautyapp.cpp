@@ -594,9 +594,6 @@ void CiciBeautyApp::ensureDockCreated() {
     if (auto* dock = mainWin->findChild<QDockWidget*>(kDockId);
         dock != nullptr) {
         applyCiciWindowIcon(dock);
-        if (toastController_ != nullptr) {
-            toastController_->setSettingsDock(dock);
-        }
         QObject::connect(dock->toggleViewAction(),
                          &QAction::triggered,
                          this,
@@ -638,22 +635,10 @@ bool CiciBeautyApp::ensureToastControllerAttached() {
         deps.obsMainWindow = []() {
             return reinterpret_cast<QWidget*>(obs_frontend_get_main_window());
         };
-        deps.isStreamingActive = []() {
-            return obs_frontend_streaming_active();
-        };
-        deps.isRecordingActive = []() {
-            return obs_frontend_recording_active();
-        };
         toastController_ = std::make_unique<ToastController>(std::move(deps));
     }
 
-    const bool attached = toastController_->attach();
-    if (auto* mainWin = reinterpret_cast<QMainWindow*>(obs_frontend_get_main_window()); mainWin != nullptr) {
-        if (auto* dock = mainWin->findChild<QDockWidget*>(kDockId); dock != nullptr) {
-            toastController_->setSettingsDock(dock);
-        }
-    }
-    return attached;
+    return toastController_->attach();
 }
 
 void CiciBeautyApp::onUISelectedSourceChanged(const std::u8string &id) {
@@ -1397,13 +1382,6 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
                          this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
         promptLoginOnStartupIfNeeded();
         checkUpdate();
-    } else if (event == OBS_FRONTEND_EVENT_STREAMING_STARTED ||
-               event == OBS_FRONTEND_EVENT_STREAMING_STOPPED ||
-               event == OBS_FRONTEND_EVENT_RECORDING_STARTED ||
-               event == OBS_FRONTEND_EVENT_RECORDING_STOPPED) {
-        if (toastController_ != nullptr) {
-            toastController_->onStreamingOrRecordingStateChanged();
-        }
     } else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
         for (const auto& instance : filters_) {
             instance->obsInfo()->refreshSceneBinding();

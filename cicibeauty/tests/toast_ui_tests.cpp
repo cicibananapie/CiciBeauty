@@ -10,7 +10,6 @@
 #include <vector>
 
 #include <QApplication>
-#include <QDockWidget>
 #include <QElapsedTimer>
 #include <QEvent>
 #include <QLabel>
@@ -29,8 +28,8 @@ struct ToastControllerTestAccess {
     using Environment = ToastController::Environment;
     using Decision = ToastController::Decision;
 
-    static Decision evaluateDecision(const Environment& env, bool allowDesktopFallback, bool deferWhenSuppressed) {
-        return ToastController::evaluateDecision(env, allowDesktopFallback, deferWhenSuppressed);
+    static Decision evaluateDecision(const Environment& env) {
+        return ToastController::evaluateDecision(env);
     }
 
     static FloatingToastWidget* activeToast(const ToastController& controller) {
@@ -208,90 +207,45 @@ void testEvaluateToastDecisionTree() {
     using Env = ToastControllerTestAccess::Environment;
     using Decision = ToastControllerTestAccess::Decision;
 
-    // 1. Settings window open always suppresses toast.
+    // 1. Non-OBS fullscreen window on OBS's display always defers to pending.
     {
         Env env;
-        env.settingsWindowVisible = true;
+        env.hostScreenHasFullscreenWindow = true;
         env.obsWindowVisible = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::Suppress);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, false, false) == Decision::Suppress);
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::DeferPending);
+    }
+    {
+        Env env;
+        env.hostScreenHasFullscreenWindow = true;
+        env.obsWindowVisible = true;
+        env.obsWindowMinimized = true;
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::DeferPending);
     }
 
-    // 2. OBS visible, not minimized, and toast area not occluded -> ObsCorner (even while streaming/recording).
+    // 2. No fullscreen blocker + OBS visible, not minimized, and toast area not occluded -> ObsCorner.
     {
         Env env;
         env.obsWindowVisible = true;
-        env.streamingActive = true;
-        env.recordingActive = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, false, true) == Decision::ShowObsCorner);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::ShowObsCorner);
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::ShowObsCorner);
     }
 
-    // 3. OBS minimized + streaming/recording -> DeferPending or Suppress.
+    // 3. No fullscreen blocker + OBS minimized/occluded/hidden -> DesktopFallback on OBS's display.
     {
         Env env;
         env.obsWindowVisible = true;
         env.obsWindowMinimized = true;
-        env.streamingActive = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::DeferPending);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, false) == Decision::Suppress);
-    }
-    {
-        Env env;
-        env.obsWindowVisible = true;
-        env.obsWindowMinimized = true;
-        env.recordingActive = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::DeferPending);
-    }
-
-    // 4. OBS not minimized, but toast area occluded + streaming -> DeferPending.
-    {
-        Env env;
-        env.obsWindowVisible = true;
-        env.obsToastAreaOccluded = true;
-        env.streamingActive = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::DeferPending);
-    }
-
-    // 5. OBS minimized/occluded + foreground fullscreen app (e.g. fullscreen game) -> never disturb.
-    {
-        Env env;
-        env.obsWindowVisible = true;
-        env.obsWindowMinimized = true;
-        env.foregroundFullscreen = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::DeferPending);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, false) == Decision::Suppress);
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::ShowDesktopFallback);
     }
     {
         Env env;
         env.obsWindowVisible = true;
         env.obsToastAreaOccluded = true;
-        env.foregroundFullscreen = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::DeferPending);
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::ShowDesktopFallback);
     }
-
-    // 6. OBS minimized/occluded + safe desktop (e.g. Zoom meeting) -> DesktopFallback only for strong alerts.
-    {
-        Env env;
-        env.obsWindowVisible = true;
-        env.obsWindowMinimized = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::ShowDesktopFallback);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, false, true) == Decision::Suppress);
-    }
-    {
-        Env env;
-        env.obsWindowVisible = true;
-        env.obsToastAreaOccluded = true;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::ShowDesktopFallback);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, false, true) == Decision::Suppress);
-    }
-
-    // 7. OBS hidden -> treated same as unavailable host corner.
     {
         Env env;
         env.obsWindowVisible = false;
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, true, true) == Decision::ShowDesktopFallback);
-        CHECK(ToastControllerTestAccess::evaluateDecision(env, false, true) == Decision::Suppress);
+        CHECK(ToastControllerTestAccess::evaluateDecision(env) == Decision::ShowDesktopFallback);
     }
 }
 
@@ -434,11 +388,8 @@ void testFloatingToastWidgetPersistentAndIdempotentDismiss() {
 
 struct ControllerTestHarness {
     QMainWindow obsWindow;
-    bool settingsVisible = false;
-    bool streaming = false;
-    bool recording = false;
     bool occluded = false;
-    bool fullscreen = false;
+    bool hostScreenFullscreen = false;
     std::unique_ptr<ToastController> controller;
 
     ControllerTestHarness() {
@@ -448,11 +399,8 @@ struct ControllerTestHarness {
 
         ToastController::Dependencies deps;
         deps.obsMainWindow = [this]() -> QWidget* { return &obsWindow; };
-        deps.isSettingsWindowVisible = [this]() { return settingsVisible; };
-        deps.isStreamingActive = [this]() { return streaming; };
-        deps.isRecordingActive = [this]() { return recording; };
         deps.isWindowRectOccluded = [this](QWidget*, const QRect&) { return occluded; };
-        deps.isForegroundAppFullscreen = [this](QWidget*) { return fullscreen; };
+        deps.hasFullscreenWindowOnHostScreen = [this](QWidget*) { return hostScreenFullscreen; };
 
         controller = std::make_unique<ToastController>(std::move(deps));
         controller->attach();
@@ -489,7 +437,7 @@ void testControllerObsCornerShowActionAndReplacement() {
 
     CHECK(ToastControllerTestAccess::activeToast(*h.controller) != nullptr);
     CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::ObsCorner);
-    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
     CHECK(shownA.size() == 1 && shownA[0] == ToastAnchorMode::ObsCorner);
 
     // Replacing active toast notifies Replaced on A and shows B.
@@ -530,33 +478,21 @@ void testControllerObsCornerShowActionAndReplacement() {
     CHECK(actionB.size() == 1 && actionB[0] == ToastAnchorMode::ObsCorner);
     CHECK(dismissedB.size() == 1 && dismissedB[0].second == ToastDismissReason::ActionClicked);
     CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 }
 
 void testControllerDesktopFallbackWhenObsOccluded() {
     ControllerTestHarness h;
     h.occluded = true;
 
-    // Gentle alert with allowDesktopFallback=false is suppressed.
-    int gentleShown = 0;
-    ToastRequest gentle;
-    gentle.message = QStringLiteral("Gentle notice");
-    gentle.allowDesktopFallback = false;
-    gentle.onShown = [&](ToastAnchorMode) { ++gentleShown; };
-    h.controller->show(gentle);
-    CHECK(gentleShown == 0);
-    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
-    CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
-
-    // Strong alert with allowDesktopFallback=true shows in DesktopFallback with guard timer active.
     std::vector<ToastAnchorMode> shownModes;
-    ToastRequest strong;
-    strong.tone = ToastTone::Warning;
-    strong.message = QStringLiteral("2 minutes left");
-    strong.actionText = QStringLiteral("Subscribe");
-    strong.autoHideMs = 0;
-    strong.allowDesktopFallback = true;
-    strong.onShown = [&](ToastAnchorMode mode) { shownModes.push_back(mode); };
-    h.controller->show(strong);
+    ToastRequest req;
+    req.tone = ToastTone::Warning;
+    req.message = QStringLiteral("2 minutes left");
+    req.actionText = QStringLiteral("Subscribe");
+    req.autoHideMs = 0;
+    req.onShown = [&](ToastAnchorMode mode) { shownModes.push_back(mode); };
+    h.controller->show(req);
     QApplication::processEvents();
 
     CHECK(shownModes.size() == 1 && shownModes[0] == ToastAnchorMode::DesktopFallback);
@@ -569,17 +505,15 @@ void testControllerDesktopFallbackWhenObsOccluded() {
     CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 }
 
-void testControllerPendingDeferOverwriteAndFlushOnStreamStop() {
+void testControllerPendingDeferOverwriteAndFlushOnFullscreenExit() {
     ControllerTestHarness h;
     h.occluded = true;
-    h.streaming = true;
+    h.hostScreenFullscreen = true;
 
     int warnShown = 0;
     ToastRequest warnReq;
     warnReq.tone = ToastTone::Warning;
     warnReq.message = QStringLiteral("2 minutes left");
-    warnReq.allowDesktopFallback = true;
-    warnReq.deferWhenSuppressed = true;
     warnReq.autoHideMs = 0;
     warnReq.onShown = [&](ToastAnchorMode) { ++warnShown; };
 
@@ -587,6 +521,7 @@ void testControllerPendingDeferOverwriteAndFlushOnStreamStop() {
     CHECK(warnShown == 0);
     CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
     CHECK(ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
     CHECK(ToastControllerTestAccess::pendingMessage(*h.controller) == QStringLiteral("2 minutes left"));
 
     // Newer deferred request overwrites the single pending slot.
@@ -594,8 +529,6 @@ void testControllerPendingDeferOverwriteAndFlushOnStreamStop() {
     ToastRequest limitReq;
     limitReq.tone = ToastTone::Urgent;
     limitReq.message = QStringLiteral("Daily limit reached");
-    limitReq.allowDesktopFallback = true;
-    limitReq.deferWhenSuppressed = true;
     limitReq.autoHideMs = 0;
     limitReq.onShown = [&](ToastAnchorMode mode) { limitShown.push_back(mode); };
 
@@ -603,15 +536,18 @@ void testControllerPendingDeferOverwriteAndFlushOnStreamStop() {
     CHECK(limitShown.empty());
     CHECK(ToastControllerTestAccess::pendingMessage(*h.controller) == QStringLiteral("Daily limit reached"));
 
-    // Stopping streaming flushes the latest pending toast cleanly.
-    h.streaming = false;
-    h.controller->onStreamingOrRecordingStateChanged();
-    QApplication::processEvents();
+    // Exiting fullscreen on OBS's display flushes ONLY the latest pending toast via the guard timer.
+    h.hostScreenFullscreen = false;
+    CHECK(waitUntil([&]() {
+        return ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback;
+    }, 900));
 
     CHECK(warnShown == 0);
     CHECK(limitShown.size() == 1 && limitShown[0] == ToastAnchorMode::DesktopFallback);
     CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
-    CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback);
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 }
 
 void testControllerDynamicModeSwitchingAndFullscreenGuard() {
@@ -623,8 +559,6 @@ void testControllerDynamicModeSwitchingAndFullscreenGuard() {
     req.tone = ToastTone::Warning;
     req.message = QStringLiteral("Dynamic mode test");
     req.autoHideMs = 5000;
-    req.allowDesktopFallback = true;
-    req.deferWhenSuppressed = true;
     req.onShown = [&](ToastAnchorMode) { ++shownCount; };
     req.onDismissed = [&](ToastAnchorMode, ToastDismissReason) { ++dismissedCount; };
 
@@ -654,114 +588,83 @@ void testControllerDynamicModeSwitchingAndFullscreenGuard() {
     ToastControllerTestAccess::reevaluate(*h.controller);
     QApplication::processEvents();
     CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::ObsCorner);
-    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
     CHECK(shownCount == 1);
     CHECK(dismissedCount == 0);
 
-    // Move back to DesktopFallback, then enter a fullscreen game -> hides immediately and defers to pending.
+    // External window covers already-inactive OBS (no WindowDeactivate event) -> guard timer catches it.
     h.occluded = true;
-    ToastControllerTestAccess::reevaluate(*h.controller);
-    QApplication::processEvents();
-    CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback);
+    CHECK(waitUntil([&]() {
+        return ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback;
+    }, 900));
+    CHECK(shownCount == 1);
+    CHECK(dismissedCount == 0);
 
-    h.fullscreen = true;
+    // Non-OBS fullscreen window appears on OBS's display -> hides into pending and keeps guard timer running.
+    h.hostScreenFullscreen = true;
     ToastControllerTestAccess::reevaluate(*h.controller);
     QApplication::processEvents();
     CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
-    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
     CHECK(ToastControllerTestAccess::hasPending(*h.controller));
     CHECK(dismissedCount == 0);
 
-    // User exits fullscreen and switches back to OBS -> pending toast resumes in ObsCorner.
-    h.fullscreen = false;
+    // Fullscreen exits while OBS remains occluded (no OBS event) -> timer flushes to DesktopFallback.
+    h.hostScreenFullscreen = false;
+    CHECK(waitUntil([&]() {
+        return ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback;
+    }, 900));
+    CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
+
+    // User switches back to OBS -> returns to ObsCorner cleanly.
     h.occluded = false;
     QEvent activateEvent(QEvent::WindowActivate);
     QApplication::sendEvent(&h.obsWindow, &activateEvent);
     QApplication::processEvents();
     CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::ObsCorner);
-    CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
+
+    h.controller->dismiss(false);
+    QApplication::processEvents();
     CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 }
 
-void testControllerSettingsDockIntegrationAndDismissAll() {
-    QMainWindow obsWindow;
-    obsWindow.resize(960, 640);
-    auto* dock = new QDockWidget(QStringLiteral("Cici Beauty"), &obsWindow);
-    obsWindow.addDockWidget(Qt::RightDockWidgetArea, dock);
-    dock->hide();
-    obsWindow.show();
-    QApplication::processEvents();
+void testControllerDismissClearsActiveAndPending() {
+    ControllerTestHarness h;
 
-    bool streaming = false;
-    bool occluded = false;
-
-    ToastController::Dependencies deps;
-    deps.obsMainWindow = [&]() -> QWidget* { return &obsWindow; };
-    deps.isStreamingActive = [&]() { return streaming; };
-    deps.isRecordingActive = []() { return false; };
-    deps.isWindowRectOccluded = [&](QWidget*, const QRect&) { return occluded; };
-    deps.isForegroundAppFullscreen = [](QWidget*) { return false; };
-
-    ToastController controller(std::move(deps));
-    controller.attach();
-    controller.setSettingsDock(dock);
-
-    // Dock hidden -> toast shows normally in ObsCorner.
+    // 1. Dismissing an active toast notifies Programmatic and stops guard timer.
     int dismissedCount = 0;
     ToastRequest req;
-    req.message = QStringLiteral("Dock test");
+    req.message = QStringLiteral("Dismiss active test");
     req.autoHideMs = 0;
-    req.allowDesktopFallback = true;
-    req.onDismissed = [&](ToastAnchorMode, ToastDismissReason) { ++dismissedCount; };
-    controller.show(req);
+    req.onDismissed = [&](ToastAnchorMode, ToastDismissReason reason) {
+        if (reason == ToastDismissReason::Programmatic) {
+            ++dismissedCount;
+        }
+    };
+    h.controller->show(req);
     QApplication::processEvents();
-    CHECK(ToastControllerTestAccess::activeMode(controller) == ToastAnchorMode::ObsCorner);
+    CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::ObsCorner);
 
-    // Opening the settings dock dismisses active toast automatically.
-    dock->show();
+    h.controller->dismiss(false);
     QApplication::processEvents();
-    CHECK(ToastControllerTestAccess::activeToast(controller) == nullptr);
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
     CHECK(dismissedCount == 1);
+    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 
-    // While dock is visible (docked + OBS visible), new requests are suppressed.
-    int suppressedShown = 0;
-    ToastRequest req2;
-    req2.message = QStringLiteral("Should suppress");
-    req2.autoHideMs = 0;
-    req2.allowDesktopFallback = true;
-    req2.onShown = [&](ToastAnchorMode) { ++suppressedShown; };
-    controller.show(req2);
-    CHECK(suppressedShown == 0);
-    CHECK(ToastControllerTestAccess::activeToast(controller) == nullptr);
-
-    // Floating dock still suppresses toast when visible and uncovered, even when OBS is hidden.
-    dock->setFloating(true);
-    dock->show();
-    obsWindow.hide();
+    // 2. Dismissing while a deferred toast is pending clears pending and stops guard timer.
+    h.hostScreenFullscreen = true;
+    h.controller->show(req);
     QApplication::processEvents();
-    controller.show(req2);
-    CHECK(suppressedShown == 0);
+    CHECK(ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
 
-    // Floating dock occluded/hidden by OS (e.g. Windows minimize-with-owner or Zoom covering it) -> no longer suppresses.
-    occluded = true;
-    controller.show(req2);
+    h.controller->dismiss(false);
     QApplication::processEvents();
-    CHECK(suppressedShown == 1);
-    CHECK(ToastControllerTestAccess::activeMode(controller) == ToastAnchorMode::DesktopFallback);
-    controller.dismiss(false);
-
-    // Hiding floating dock while streaming allows pending deferral and dismiss() clears pending cleanly.
-    dock->hide();
-    streaming = true;
-    QApplication::processEvents();
-    controller.show(req2);
-    CHECK(ToastControllerTestAccess::hasPending(controller));
-
-    controller.dismiss(false);
-    CHECK(!ToastControllerTestAccess::hasPending(controller));
-    CHECK(ToastControllerTestAccess::activeToast(controller) == nullptr);
-
-    controller.detach();
+    CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+    CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
 }
 
 } // namespace
@@ -786,9 +689,9 @@ int main(int argc, char* argv[]) {
     testFloatingToastWidgetPersistentAndIdempotentDismiss();
     testControllerObsCornerShowActionAndReplacement();
     testControllerDesktopFallbackWhenObsOccluded();
-    testControllerPendingDeferOverwriteAndFlushOnStreamStop();
+    testControllerPendingDeferOverwriteAndFlushOnFullscreenExit();
     testControllerDynamicModeSwitchingAndFullscreenGuard();
-    testControllerSettingsDockIntegrationAndDismissAll();
+    testControllerDismissClearsActiveAndPending();
 
     if (gFailures != 0) {
         std::cerr << "toast_ui_tests FAILED (" << gFailures << " failures)" << std::endl;

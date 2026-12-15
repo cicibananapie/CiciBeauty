@@ -25,7 +25,7 @@ void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAncho
 void detachWindow(QWidget* toastWidget, QWidget* hostWindow);
 QPoint computeToastPosition(const QSize& toastSize, QWidget* hostWindow, ToastAnchorMode mode);
 bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect);
-bool isForegroundAppFullscreen(QWidget* hostWindow);
+bool hasFullscreenWindowOnHostScreen(QWidget* hostWindow);
 
 namespace detail {
 // Pure geometry helpers used by runtime code and exposed here for automated unit tests.
