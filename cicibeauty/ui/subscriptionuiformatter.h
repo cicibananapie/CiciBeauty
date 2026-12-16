@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include <chrono>
+
 #include <QString>
 
 #include "../subscription/subscriptioncontroller.h"
@@ -11,6 +13,8 @@
 namespace SubscriptionUi {
 
 QString membershipTypeName(SubscriptionType type);
+QString membershipTypeName(SubscriptionType2 type);
 QString expirationDate(const SubscriptionInfo& info);
+QString expirationDate(std::chrono::system_clock::time_point expireTime);
 
 }

@@ -219,36 +219,56 @@ void ContextBarEntryController::updateStatus(ContextBarEntryButton* button) cons
         tooltip = QObject::tr("Sign in to Cici Beauty");
     }
     else {
-        const SubscriptionType type = subscriptionController_->subscriptionType();
-        if (type == Temporary) {
-            statusText = QObject::tr("Confirming membership status");
-            tooltip = QObject::tr("Confirming membership status");
-            tone = Tone::Confirming;
-        }
-        else if (type == NotSubscribed) {
+        const SubscriptionType2 type = subscriptionController_->subscriptionType2();
+        switch (type) {
+        case SubscriptionType2::None:
             statusText = QObject::tr("Not subscribed");
             tooltip = QObject::tr("Cici Beauty membership is not activated");
             tone = Tone::Danger;
-        }
-        else if (type == Expired) {
-            statusText = QObject::tr("Membership expired");
-            tooltip = QObject::tr("Cici Beauty membership has expired");
-            tone = Tone::Danger;
-        }
-        else if (type == Trial && subscriptionController_->isVip()) {
+            break;
+        case SubscriptionType2::Temporary:
+            statusText = QObject::tr("Confirming membership status");
+            tooltip = QObject::tr("Confirming membership status");
+            tone = Tone::Confirming;
+            break;
+        case SubscriptionType2::FreeTrial:
             statusText = QObject::tr("Trial · %1 days")
                 .arg(subscriptionController_->howManyDaysBeforeExpire());
             tooltip = QObject::tr("%1 membership, expires %2")
                 .arg(SubscriptionUi::membershipTypeName(type),
-                     SubscriptionUi::expirationDate(subscriptionController_->subscriptionInfo()));
+                     SubscriptionUi::expirationDate(subscriptionController_->expireTime()));
             tone = Tone::Trial;
+            break;
+        case SubscriptionType2::WatermarkTrial:
+            statusText = QObject::tr("Trial · %1 days")
+                .arg(subscriptionController_->howManyDaysBeforeExpire());
+            tooltip = QObject::tr("Trial (watermark), expires %1")
+                .arg(SubscriptionUi::expirationDate(subscriptionController_->expireTime()));
+            tone = Tone::Trial;
+            break;
+        case SubscriptionType2::DailyFree: {
+            const uint32_t remainingSec = subscriptionController_->dailyRemainingSeconds();
+            const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
+            statusText = QObject::tr("Free · %1 min").arg(remainingMin);
+            tooltip = QObject::tr("Daily free · %1 min left").arg(remainingMin);
+            tone = Tone::Trial;
+            break;
         }
-        else if (subscriptionController_->isVip()) {
+        case SubscriptionType2::DailyFreeExhausted:
+            statusText = QObject::tr("Daily limit reached");
+            tooltip = QObject::tr("Daily free time used up");
+            tone = Tone::Danger;
+            break;
+        case SubscriptionType2::Monthly:
+        case SubscriptionType2::OneMonth:
+        case SubscriptionType2::Yearly:
+        case SubscriptionType2::OneYear:
             statusText = QStringLiteral("VIP");
             tooltip = QObject::tr("%1 membership, expires %2")
                 .arg(SubscriptionUi::membershipTypeName(type),
-                     SubscriptionUi::expirationDate(subscriptionController_->subscriptionInfo()));
+                     SubscriptionUi::expirationDate(subscriptionController_->expireTime()));
             tone = Tone::Success;
+            break;
         }
     }
 

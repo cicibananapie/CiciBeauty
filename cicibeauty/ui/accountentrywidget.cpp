@@ -193,20 +193,40 @@ void AccountEntryWidget::updateSubscriptionStatus() {
             text = tr("Login service unavailable.");
         }
     } else if (subscription->uid() == login->uid()) {
-        const SubscriptionType type = subscription->subscriptionType();
-        if (type == Temporary) {
-            text = tr("Confirming membership status");
-        }
-        else if (type == NotSubscribed) {
+        const SubscriptionType2 type = subscription->subscriptionType2();
+        switch (type) {
+        case SubscriptionType2::None:
             text = tr("Membership is not activated");
-        }
-        else if (type == Expired) {
-            text = tr("Membership has expired");
-        }
-        else {
+            break;
+        case SubscriptionType2::Temporary:
+            text = tr("Confirming membership status");
+            break;
+        case SubscriptionType2::FreeTrial:
             text = tr("%1 membership, expires %2")
                        .arg(SubscriptionUi::membershipTypeName(type),
-                            SubscriptionUi::expirationDate(subscription->subscriptionInfo()));
+                            SubscriptionUi::expirationDate(subscription->expireTime()));
+            break;
+        case SubscriptionType2::WatermarkTrial:
+            text = tr("Trial (watermark), expires %1")
+                       .arg(SubscriptionUi::expirationDate(subscription->expireTime()));
+            break;
+        case SubscriptionType2::DailyFree: {
+            const uint32_t remainingSec = subscription->dailyRemainingSeconds();
+            const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
+            text = tr("Daily free · %1 min left").arg(remainingMin);
+            break;
+        }
+        case SubscriptionType2::DailyFreeExhausted:
+            text = tr("Daily free time used up");
+            break;
+        case SubscriptionType2::Monthly:
+        case SubscriptionType2::OneMonth:
+        case SubscriptionType2::Yearly:
+        case SubscriptionType2::OneYear:
+            text = tr("%1 membership, expires %2")
+                       .arg(SubscriptionUi::membershipTypeName(type),
+                            SubscriptionUi::expirationDate(subscription->expireTime()));
+            break;
         }
     }
     subscriptionLabel_->setText(text);

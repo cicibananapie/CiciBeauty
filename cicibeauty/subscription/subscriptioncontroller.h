@@ -28,8 +28,35 @@ public:
     SubscriptionType subscriptionType() const {
         return status_.type;
     }
+    SubscriptionType2 subscriptionType2() const {
+        switch (status_.type) {
+        case NotSubscribed:
+            return SubscriptionType2::None;
+        case Temporary:
+            return SubscriptionType2::Temporary;
+        case Trial:
+            return SubscriptionType2::FreeTrial;
+        case Monthly:
+            return SubscriptionType2::Monthly;
+        case OneMonth:
+            return SubscriptionType2::OneMonth;
+        case Yearly:
+            return SubscriptionType2::Yearly;
+        case OneYear:
+            return SubscriptionType2::OneYear;
+        case Expired:
+            return SubscriptionType2::DailyFreeExhausted;
+        }
+        return SubscriptionType2::None;
+    }
     uint32_t howManyDaysBeforeExpire() const {
         return status_.daysBeforeExpire;
+    }
+    std::chrono::system_clock::time_point expireTime() const {
+        return status_.info.expireTime_;
+    }
+    uint32_t dailyRemainingSeconds() const {
+        return 0;
     }
     SubscriptionInfo subscriptionInfo() const {
         return status_.info;

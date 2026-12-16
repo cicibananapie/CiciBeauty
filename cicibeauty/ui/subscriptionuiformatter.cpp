@@ -26,13 +26,38 @@ QString membershipTypeName(SubscriptionType type) {
     }
 }
 
-QString expirationDate(const SubscriptionInfo& info) {
+QString membershipTypeName(SubscriptionType2 type) {
+    switch (type) {
+    case SubscriptionType2::FreeTrial:
+    case SubscriptionType2::WatermarkTrial:
+        return QObject::tr("Trial");
+    case SubscriptionType2::DailyFree:
+    case SubscriptionType2::DailyFreeExhausted:
+        return QObject::tr("Free");
+    case SubscriptionType2::Monthly:
+    case SubscriptionType2::OneMonth:
+        return QObject::tr("Monthly");
+    case SubscriptionType2::Yearly:
+    case SubscriptionType2::OneYear:
+        return QObject::tr("Yearly");
+    case SubscriptionType2::None:
+    case SubscriptionType2::Temporary:
+        return QObject::tr("VIP");
+    }
+    return QObject::tr("VIP");
+}
+
+QString expirationDate(std::chrono::system_clock::time_point expireTime) {
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-        info.expireTime_.time_since_epoch()).count();
+        expireTime.time_since_epoch()).count();
     return QDateTime::fromMSecsSinceEpoch(milliseconds)
         .toLocalTime()
         .date()
         .toString(Qt::ISODate);
+}
+
+QString expirationDate(const SubscriptionInfo& info) {
+    return expirationDate(info.expireTime_);
 }
 
 }
