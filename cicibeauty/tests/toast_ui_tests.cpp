@@ -675,6 +675,52 @@ void testControllerDismissClearsActiveAndPending() {
     CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
     CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
     CHECK(!ToastControllerTestAccess::desktopGuardActive(*h.controller));
+    // Never-shown deferred toast must not emit onDismissed when cleared.
+    CHECK(dismissedCount == 1);
+
+    // 3. Already-shown toast deferred by fullscreen emits onDismissed(Programmatic) if dismissed while deferred.
+    h.hostScreenFullscreen = false;
+    h.controller->show(req);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::ObsCorner);
+    h.hostScreenFullscreen = true;
+    ToastControllerTestAccess::reevaluate(*h.controller);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(dismissedCount == 1);
+
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
+    CHECK(dismissedCount == 2);
+
+    // 4. Already-shown toast deferred by fullscreen emits onDismissed(Replaced) if overwritten by show(newReq).
+    h.hostScreenFullscreen = false;
+    std::vector<ToastDismissReason> replacedReasons;
+    ToastRequest reqReplace;
+    reqReplace.tone = ToastTone::Warning;
+    reqReplace.message = QStringLiteral("Deferred replace symmetry");
+    reqReplace.autoHideMs = 0;
+    reqReplace.onDismissed = [&](ToastAnchorMode mode, ToastDismissReason reason) {
+        CHECK(mode == ToastAnchorMode::ObsCorner);
+        replacedReasons.push_back(reason);
+    };
+    h.controller->show(reqReplace);
+    QApplication::processEvents();
+    h.hostScreenFullscreen = true;
+    ToastControllerTestAccess::reevaluate(*h.controller);
+    QApplication::processEvents();
+    CHECK(replacedReasons.empty());
+
+    ToastRequest reqNew;
+    reqNew.tone = ToastTone::Info;
+    reqNew.message = QStringLiteral("Replacement while deferred");
+    reqNew.autoHideMs = 0;
+    h.controller->show(reqNew);
+    QApplication::processEvents();
+    CHECK(replacedReasons.size() == 1);
+    CHECK(replacedReasons[0] == ToastDismissReason::Replaced);
+    h.controller->dismiss(false);
 }
 
 } // namespace

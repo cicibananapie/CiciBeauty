@@ -63,9 +63,7 @@ bool ToastController::attach() {
 
 void ToastController::detach() {
     desktopGuardTimer_->stop();
-    pendingRequest_.reset();
-    pendingToastSize_ = QSize();
-    pendingAlreadyShown_ = false;
+    clearPending(ToastDismissReason::Programmatic, false);
     destroyActiveToast(ToastDismissReason::Programmatic, false, false);
 
     if (attachedObsWindow_ != nullptr) {
@@ -81,31 +79,27 @@ void ToastController::show(const ToastRequest& request) {
 
     switch (decision) {
     case Decision::ShowObsCorner:
-        pendingRequest_.reset();
-        pendingToastSize_ = QSize();
-        pendingAlreadyShown_ = false;
+        clearPending(ToastDismissReason::Replaced, true);
         presentRequest(request, ToastAnchorMode::ObsCorner, true);
         break;
     case Decision::ShowDesktopFallback:
-        pendingRequest_.reset();
-        pendingToastSize_ = QSize();
-        pendingAlreadyShown_ = false;
+        clearPending(ToastDismissReason::Replaced, true);
         presentRequest(request, ToastAnchorMode::DesktopFallback, true);
         break;
     case Decision::DeferPending:
+        clearPending(ToastDismissReason::Replaced, true);
         destroyActiveToast(ToastDismissReason::Replaced, false, true);
         pendingRequest_ = request;
         pendingToastSize_ = toastSize;
         pendingAlreadyShown_ = false;
+        pendingLastMode_.reset();
         updateDesktopGuardTimer();
         break;
     }
 }
 
 void ToastController::dismiss(bool animated) {
-    pendingRequest_.reset();
-    pendingToastSize_ = QSize();
-    pendingAlreadyShown_ = false;
+    clearPending(ToastDismissReason::Programmatic, true);
     destroyActiveToast(ToastDismissReason::Programmatic, animated, true);
     updateDesktopGuardTimer();
 }
@@ -287,6 +281,22 @@ void ToastController::destroyActiveToast(ToastDismissReason reason, bool animate
     toast->dismiss(reason, true);
 }
 
+void ToastController::clearPending(ToastDismissReason reason, bool notifyDismissed) {
+    auto dismissedCallback = (notifyDismissed && pendingAlreadyShown_ && pendingRequest_.has_value())
+                                 ? pendingRequest_->onDismissed
+                                 : nullptr;
+    const auto modeSnapshot = pendingLastMode_;
+
+    pendingRequest_.reset();
+    pendingToastSize_ = QSize();
+    pendingAlreadyShown_ = false;
+    pendingLastMode_.reset();
+
+    if (dismissedCallback && modeSnapshot.has_value()) {
+        dismissedCallback(*modeSnapshot, reason);
+    }
+}
+
 void ToastController::repositionActiveToast() {
     if (activeToast_ == nullptr || !activeMode_.has_value() || repositioningToast_) {
         return;
@@ -329,6 +339,7 @@ void ToastController::reevaluateState() {
             pendingRequest_ = std::move(deferred);
             pendingToastSize_ = currentSize;
             pendingAlreadyShown_ = true;
+            pendingLastMode_ = currentMode;
             updateDesktopGuardTimer();
         }
     }
@@ -355,6 +366,7 @@ void ToastController::tryFlushPending() {
     pendingRequest_.reset();
     pendingToastSize_ = QSize();
     pendingAlreadyShown_ = false;
+    pendingLastMode_.reset();
 
     const ToastAnchorMode mode =
         (decision == Decision::ShowObsCorner) ? ToastAnchorMode::ObsCorner : ToastAnchorMode::DesktopFallback;

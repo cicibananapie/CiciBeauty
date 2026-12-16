@@ -83,6 +83,7 @@ private:
     QSize measureToastSize(const ToastRequest& request) const;
     void presentRequest(const ToastRequest& request, ToastAnchorMode mode, bool notifyShown);
     void destroyActiveToast(ToastDismissReason reason, bool animated, bool notifyDismissed);
+    void clearPending(ToastDismissReason reason, bool notifyDismissed);
     void repositionActiveToast();
     void reevaluateState();
     void tryFlushPending();
@@ -97,6 +98,7 @@ private:
     std::optional<ToastRequest> pendingRequest_;
     QSize pendingToastSize_;
     bool pendingAlreadyShown_ = false;
+    std::optional<ToastAnchorMode> pendingLastMode_;
     QTimer* desktopGuardTimer_ = nullptr;
     bool repositioningToast_ = false;
 };

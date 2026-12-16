@@ -77,17 +77,30 @@ HWND nativeHwnd(QWidget* widget) {
     return reinterpret_cast<HWND>(widget->winId());
 }
 
+HMONITOR resolveHostMonitorWindows(HWND hostHwnd) {
+    if (hostHwnd != nullptr) {
+        if (IsIconic(hostHwnd) != FALSE) {
+            WINDOWPLACEMENT wp{};
+            wp.length = sizeof(wp);
+            if (GetWindowPlacement(hostHwnd, &wp) != FALSE) {
+                if (HMONITOR mon = MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST); mon != nullptr) {
+                    return mon;
+                }
+            }
+        }
+        if (HMONITOR mon = MonitorFromWindow(hostHwnd, MONITOR_DEFAULTTONEAREST); mon != nullptr) {
+            return mon;
+        }
+    }
+    return MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+}
+
 QScreen* resolveMinimizedHostScreenWindows(QWidget* hostWindow) {
     HWND hwnd = nativeHwnd(hostWindow);
     if (hwnd == nullptr) {
         return nullptr;
     }
-    WINDOWPLACEMENT wp{};
-    wp.length = sizeof(wp);
-    if (GetWindowPlacement(hwnd, &wp) == FALSE) {
-        return nullptr;
-    }
-    HMONITOR mon = MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST);
+    HMONITOR mon = resolveHostMonitorWindows(hwnd);
     if (mon == nullptr) {
         return nullptr;
     }
@@ -683,9 +696,7 @@ bool hasFullscreenWindowOnHostScreen(QWidget* hostWindow) {
     }
 
     HWND hostHwnd = nativeHwnd(hostWindow);
-    HMONITOR targetMonitor = (hostHwnd != nullptr)
-                                 ? MonitorFromWindow(hostHwnd, MONITOR_DEFAULTTONEAREST)
-                                 : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    HMONITOR targetMonitor = resolveHostMonitorWindows(hostHwnd);
     if (targetMonitor == nullptr) {
         return false;
     }
