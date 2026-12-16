@@ -58,6 +58,19 @@ enum SubscriptionType : unsigned int {
     Expired
 };
 
+enum class SubscriptionType2 : unsigned int {
+    None,
+    Temporary,
+    FreeTrial,
+    WatermarkTrial,
+    DailyFree,
+    DailyFreeExhausted,
+    Monthly,
+    OneMonth,
+    Yearly,
+    OneYear
+};
+
 struct SubscriptionInfo {
     SubscriptionType type_ = NotSubscribed;
     std::chrono::system_clock::time_point expireTime_;
