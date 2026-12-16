@@ -85,6 +85,14 @@ struct SubscriptionStatus {
     SubscriptionInfo info;
 };
 
+struct SubscriptionStatus2 {
+    std::u8string uid;
+    SubscriptionType2 type = SubscriptionType2::None;
+    uint32_t daysBeforeExpire = 0;
+    std::chrono::system_clock::time_point expireTime;
+    uint32_t dailyRemainingSeconds = 0;
+};
+
 namespace cici::protocol {
 
 // subscription.refresh: asynchronous request, reply with subscriptionStatusJson or an error.
@@ -158,6 +166,41 @@ inline bool readSubscriptionStatus(const nlohmann::json& body, SubscriptionStatu
               {static_cast<SubscriptionType>(body["infoType"].get<unsigned>()),
                std::chrono::system_clock::time_point(std::chrono::milliseconds(body["expireAtMs"].get<int64_t>())),
                std::chrono::system_clock::time_point(std::chrono::milliseconds(body["serverTimeMs"].get<int64_t>()))}};
+    return true;
+}
+
+inline nlohmann::json subscriptionStatusJson2(const SubscriptionStatus2& status) {
+    return {{"uid", to_json(status.uid)},
+            {"type", static_cast<unsigned>(status.type)},
+            {"daysBeforeExpire", status.daysBeforeExpire},
+            {"expireAtMs", subscriptionTimeMs(status.expireTime)},
+            {"dailyRemainingSeconds", status.dailyRemainingSeconds}};
+}
+
+inline bool readSubscriptionStatus2(const nlohmann::json& body, SubscriptionStatus2& status) {
+    if (!body.is_object() || !body.contains("uid") || !body["uid"].is_string() ||
+        !body.contains("type") || !body["type"].is_number_unsigned() ||
+        body["type"].get<uint64_t>() > static_cast<uint64_t>(SubscriptionType2::OneYear) ||
+        !body.contains("daysBeforeExpire") || !body["daysBeforeExpire"].is_number_unsigned() ||
+        body["daysBeforeExpire"].get<uint64_t>() > UINT32_MAX ||
+        !body.contains("dailyRemainingSeconds") || !body["dailyRemainingSeconds"].is_number_unsigned() ||
+        body["dailyRemainingSeconds"].get<uint64_t>() > UINT32_MAX ||
+        !body.contains("expireAtMs") || !body["expireAtMs"].is_number_integer() ||
+        (body["expireAtMs"].is_number_unsigned() && body["expireAtMs"].get<uint64_t>() > INT64_MAX)) {
+        return false;
+    }
+    const auto expireAtMs = body["expireAtMs"].get<int64_t>();
+    const auto maximum = std::chrono::duration_cast<std::chrono::milliseconds>(
+                             (std::chrono::system_clock::duration::max)())
+                             .count();
+    if (expireAtMs < 0 || expireAtMs > maximum) {
+        return false;
+    }
+    status = {to_u8(body["uid"].get<std::string>()),
+              static_cast<SubscriptionType2>(body["type"].get<unsigned>()),
+              body["daysBeforeExpire"].get<uint32_t>(),
+              std::chrono::system_clock::time_point(std::chrono::milliseconds(expireAtMs)),
+              body["dailyRemainingSeconds"].get<uint32_t>()};
     return true;
 }
 
