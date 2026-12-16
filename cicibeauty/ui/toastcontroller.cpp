@@ -7,6 +7,8 @@
 #include <algorithm>
 
 #include <QEvent>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QTimer>
 #include <QWidget>
 
@@ -33,6 +35,11 @@ ToastController::ToastController(Dependencies deps, QObject* parent)
     connect(desktopGuardTimer_, &QTimer::timeout, this, [this]() {
         reevaluateState();
     });
+    if (qGuiApp != nullptr) {
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen*) {
+            reevaluateState();
+        });
+    }
 }
 
 ToastController::~ToastController() {
@@ -115,16 +122,17 @@ bool ToastController::eventFilter(QObject* watched, QEvent* event) {
         case QEvent::Hide:
         case QEvent::Show:
         case QEvent::WindowActivate:
-            reevaluateState();
-            break;
         case QEvent::WindowDeactivate:
-            // Delay 50ms so the newly activated app finishes rising above OBS in the OS Z-order before we probe occlusion.
-            QTimer::singleShot(50, this, [this]() {
-                reevaluateState();
-            });
+            reevaluateState();
             break;
         default:
             break;
+        }
+    } else if (watched == activeToast_.data() && event->type() == QEvent::Move) {
+        // Intercept OS-forced moves (e.g., macOS Fullscreen Space centering or cross-Space child clamping)
+        // immediately without any delay timer; repositioningToast_ prevents re-entrancy from our own move().
+        if (!repositioningToast_) {
+            repositionActiveToast();
         }
     }
 
@@ -221,10 +229,12 @@ void ToastController::presentRequest(const ToastRequest& request, ToastAnchorMod
     });
 
     ToastPlatform::showWithoutActivating(toast, obsWin, mode);
-    // macOS Fullscreen Spaces can ignore pre-show move() and force-center new windows; restore pos if overridden.
     if (toast->pos() != pos) {
+        repositioningToast_ = true;
         toast->move(pos);
+        repositioningToast_ = false;
     }
+    toast->installEventFilter(this);
     toast->startPresentation();
     updateDesktopGuardTimer();
 
@@ -242,6 +252,7 @@ void ToastController::destroyActiveToast(ToastDismissReason reason, bool animate
     }
 
     FloatingToastWidget* toast = activeToast_.data();
+    toast->removeEventFilter(this);
     auto dismissedCallback = (notifyDismissed && activeRequest_.has_value()) ? activeRequest_->onDismissed : nullptr;
     const auto modeSnapshot = activeMode_;
 
@@ -272,12 +283,14 @@ void ToastController::destroyActiveToast(ToastDismissReason reason, bool animate
 }
 
 void ToastController::repositionActiveToast() {
-    if (activeToast_ == nullptr || !activeMode_.has_value()) {
+    if (activeToast_ == nullptr || !activeMode_.has_value() || repositioningToast_) {
         return;
     }
     const QPoint pos = ToastPlatform::computeToastPosition(activeToast_->size(), obsMainWindow(), *activeMode_);
     if (activeToast_->pos() != pos) {
+        repositioningToast_ = true;
         activeToast_->move(pos);
+        repositioningToast_ = false;
     }
 }
 

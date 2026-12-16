@@ -97,4 +97,5 @@ private:
     std::optional<ToastRequest> pendingRequest_;
     QSize pendingToastSize_;
     QTimer* desktopGuardTimer_ = nullptr;
+    bool repositioningToast_ = false;
 };

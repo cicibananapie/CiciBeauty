@@ -569,19 +569,26 @@ void testControllerDynamicModeSwitchingAndFullscreenGuard() {
     CHECK(shownCount == 1);
     CHECK(dismissedCount == 0);
 
-    // OBS gets covered when user switches to another app (WindowDeactivate) -> switches seamlessly to DesktopFallback.
+    // OBS gets covered when user switches to another app (WindowDeactivate) -> switches synchronously to DesktopFallback.
     h.occluded = true;
     QEvent deactivateEvent(QEvent::WindowDeactivate);
     QApplication::sendEvent(&h.obsWindow, &deactivateEvent);
-    CHECK(waitUntil([&]() {
-        return ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback;
-    }, 500));
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeMode(*h.controller) == ToastAnchorMode::DesktopFallback);
     CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
     CHECK(shownCount == 1);
     CHECK(dismissedCount == 0);
     auto* desktopWidget = ToastControllerTestAccess::activeToast(*h.controller);
     CHECK(desktopWidget != nullptr && desktopWidget->remainingAutoHideMs() > 0 &&
           desktopWidget->remainingAutoHideMs() <= 5000);
+
+    // OS-forced move on activeToast_ (e.g. macOS Fullscreen Space centering) snaps back immediately via QEvent::Move.
+    if (desktopWidget != nullptr) {
+        const QPoint expectedPos = desktopWidget->pos();
+        desktopWidget->move(expectedPos + QPoint(-180, 120));
+        QApplication::processEvents();
+        CHECK(desktopWidget->pos() == expectedPos);
+    }
 
     // OBS becomes visible/un-occluded again -> switches back to ObsCorner without re-firing onShown.
     h.occluded = false;

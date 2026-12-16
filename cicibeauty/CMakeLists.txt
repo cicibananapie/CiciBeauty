@@ -168,6 +168,7 @@ set(uicontroller_FILES
 if(CICI_OS_WINDOWS)
     set_source_files_properties(ui/gpurenderwidget.mm PROPERTIES LANGUAGE CXX)
     set_source_files_properties(ui/toastplatform.mm PROPERTIES LANGUAGE CXX)
+    set_source_files_properties(tests/toast_obs_test/external_app_sim.mm PROPERTIES LANGUAGE CXX)
 endif()
         
 SOURCE_GROUP(ui FILES ${uicontroller_FILES})
@@ -601,6 +602,110 @@ if(CICI_BUILD_TESTS)
     elseif(CICI_OS_MACOS)
         set_tests_properties(toast_ui_tests PROPERTIES ENVIRONMENT
             "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+    endif()
+
+    if(NOT OFFICIAL_BUILD)
+        # Standalone dev-only OBS plugin + external-app simulator for live OBS floating toast verification.
+        # Emitted under ${CMAKE_CURRENT_BINARY_DIR}/toast_obs_test so it never pollutes release bundles.
+        add_executable(toast_external_app_sim
+            tests/toast_obs_test/external_app_sim.mm
+        )
+        if(Qt6_FOUND)
+            target_link_libraries(toast_external_app_sim PRIVATE Qt6::Widgets)
+        else()
+            target_link_libraries(toast_external_app_sim PRIVATE Qt5::Widgets)
+        endif()
+        target_link_libraries(toast_external_app_sim PRIVATE ciciglobal_pch)
+        if(CICI_OS_MACOS)
+            target_link_libraries(toast_external_app_sim PRIVATE "-framework Cocoa")
+            set_target_properties(toast_external_app_sim PROPERTIES
+                BUILD_WITH_INSTALL_RPATH FALSE
+                BUILD_RPATH "${QT_PATH}/lib"
+            )
+        elseif(CICI_OS_WINDOWS)
+            target_link_libraries(toast_external_app_sim PRIVATE user32)
+            # Use the Windows GUI subsystem with mainCRTStartup so launching the simulator from OBS
+            # never flashes a console window that would interfere with occlusion / focus tests.
+            set_target_properties(toast_external_app_sim PROPERTIES WIN32_EXECUTABLE TRUE)
+            target_link_options(toast_external_app_sim PRIVATE "/ENTRY:mainCRTStartup")
+        else()
+            message(FATAL_ERROR "Unsupported platform: cicibeauty supports only Windows and macOS")
+        endif()
+        set_target_properties(toast_external_app_sim PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/toast_obs_test"
+        )
+        cici_apply_debug_symbol_policy(toast_external_app_sim)
+
+        add_library(toast_obs_test MODULE
+            tests/toast_obs_test/toast_obs_test_plugin.cpp
+            ui/toastplatform.h
+            ui/toastplatform.mm
+            ui/floatingtoastwidget.h
+            ui/floatingtoastwidget.cpp
+            ui/toastcontroller.h
+            ui/toastcontroller.cpp
+        )
+        add_dependencies(toast_obs_test toast_external_app_sim)
+        target_include_directories(toast_obs_test PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+            ${libobs_INCLUDE_DIRS}
+            ${frontendapi_INCLUDE_DIRS}
+        )
+        target_compile_definitions(toast_obs_test PRIVATE
+            CICI_TOAST_DEFAULT_SIM_PATH="$<TARGET_FILE:toast_external_app_sim>"
+        )
+        if(Qt6_FOUND)
+            target_link_libraries(toast_obs_test PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+        else()
+            target_link_libraries(toast_obs_test PRIVATE Qt5::Core Qt5::Gui Qt5::Widgets)
+        endif()
+        target_link_libraries(toast_obs_test PRIVATE ciciglobal_pch)
+        if(CICI_OS_MACOS)
+            set(MACOSX_BUNDLE_EXECUTABLE_NAME "toast_obs_test")
+            set(MACOSX_BUNDLE_BUNDLE_NAME "toast_obs_test")
+            set(MACOSX_BUNDLE_GUI_IDENTIFIER "com.bananapi.toast_obs_test")
+            set_target_properties(toast_obs_test PROPERTIES
+                BUNDLE TRUE
+                BUNDLE_EXTENSION "plugin"
+                MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/tests/toast_obs_test/Info.plist.in"
+                PREFIX ""
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/toast_obs_test"
+            )
+            if(CICI_GEN_XCODE)
+                set_target_properties(toast_obs_test PROPERTIES
+                    CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "Apple Development"
+                    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.bananapi.toast_obs_test"
+                )
+            endif()
+            target_link_libraries(toast_obs_test PRIVATE
+                $<$<CONFIG:Debug>:${CICI_OBS_FRONTEND_LIB_DIRS}/Debug/obs-frontend-api.dylib>
+                $<$<CONFIG:Release>:${CICI_OBS_FRONTEND_LIB_DIRS}/Release/obs-frontend-api.dylib>
+                $<$<CONFIG:RelWithDebInfo>:${CICI_OBS_FRONTEND_LIB_DIRS}/Release/obs-frontend-api.dylib>
+                $<$<CONFIG:Debug>:${libobs_LIB_DIRS}/Debug/libobs.framework>
+                $<$<CONFIG:Release>:${libobs_LIB_DIRS}/Release/libobs.framework>
+                $<$<CONFIG:RelWithDebInfo>:${libobs_LIB_DIRS}/Release/libobs.framework>
+                "-framework Cocoa"
+                "-framework CoreGraphics"
+            )
+        elseif(CICI_OS_WINDOWS)
+            file(TO_CMAKE_PATH "${QT_PATH}/bin" _cici_toast_qt_bin_dir)
+            file(TO_CMAKE_PATH "${QT_PATH}/plugins" _cici_toast_qt_plugins_dir)
+            target_compile_definitions(toast_obs_test PRIVATE
+                CICI_TOAST_QT_BIN_DIR="${_cici_toast_qt_bin_dir}"
+                CICI_TOAST_QT_PLUGINS_DIR="${_cici_toast_qt_plugins_dir}"
+            )
+            target_link_directories(toast_obs_test PRIVATE ${CICI_OBS_LIBRARY_DIRS})
+            target_link_libraries(toast_obs_test PRIVATE obs obs-frontend-api dwmapi shell32)
+            set_target_properties(toast_obs_test PROPERTIES
+                PREFIX ""
+                SUFFIX ".dll"
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/toast_obs_test"
+                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/toast_obs_test"
+            )
+        else()
+            message(FATAL_ERROR "Unsupported platform: cicibeauty supports only Windows and macOS")
+        endif()
+        cici_apply_debug_symbol_policy(toast_obs_test)
     endif()
 
 endif()

@@ -50,12 +50,16 @@ bool shouldExcludeFromCapture() {
 QScreen* resolveHostScreen(QWidget* hostWindow) {
     QScreen* screen = nullptr;
     if (hostWindow != nullptr) {
-        screen = hostWindow->screen();
-        if (screen == nullptr) {
+        // Prefer live geometry center when not minimized, because Qt's cached QWidget::screen()
+        // can lag behind NSWindowDidChangeScreenNotification during cross-display moves.
+        if (!hostWindow->isMinimized()) {
             const QRect hostFrame = hostWindow->frameGeometry();
             if (hostFrame.isValid()) {
                 screen = QGuiApplication::screenAt(hostFrame.center());
             }
+        }
+        if (screen == nullptr) {
+            screen = hostWindow->screen();
         }
     }
     if (screen == nullptr) {
@@ -251,9 +255,29 @@ void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAncho
     }
 
     toastWidget->setAttribute(Qt::WA_ShowWithoutActivating, true);
-    toastWidget->show();
 
 #if CICI_OS_MACOS
+    // Pre-configure the native NSWindow BEFORE show() so macOS Fullscreen Spaces already see
+    // FullScreenAuxiliary and fixed min/max size on the initial window-mapping pass.
+    if (NSWindow* preWin = nativeNSWindow(toastWidget); preWin != nil) {
+        [preWin setHidesOnDeactivate:NO];
+        [preWin setHasShadow:YES];
+        [preWin setSharingType:(shouldExcludeFromCapture() ? NSWindowSharingNone : NSWindowSharingReadOnly)];
+        const NSSize fixedSize = NSMakeSize(toastWidget->width(), toastWidget->height());
+        [preWin setContentMinSize:fixedSize];
+        [preWin setContentMaxSize:fixedSize];
+        if (mode == ToastAnchorMode::ObsCorner) {
+            [preWin setCollectionBehavior:(NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                           NSWindowCollectionBehaviorTransient)];
+        } else {
+            [preWin setCollectionBehavior:(NSWindowCollectionBehaviorCanJoinAllSpaces |
+                                           NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                           NSWindowCollectionBehaviorTransient)];
+        }
+    }
+
+    toastWidget->show();
+
     NSWindow* toastWin = nativeNSWindow(toastWidget);
     if (toastWin == nil) {
         return;
@@ -297,6 +321,7 @@ void showWithoutActivating(QWidget* toastWidget, QWidget* hostWindow, ToastAncho
                                      NSWindowCollectionBehaviorTransient)];
     [toastWin orderFrontRegardless];
 #elif CICI_OS_WINDOWS
+    toastWidget->show();
     (void)hostWindow;
     HWND hwnd = nativeHwnd(toastWidget);
     if (hwnd == nullptr) {
@@ -445,6 +470,10 @@ bool isWindowRectOccluded(QWidget* hostWindow, const QRect& globalRect) {
             continue;
         }
         if (isWindowDwmCloaked(hwnd) || isWindowFullyTransparent(hwnd)) {
+            continue;
+        }
+        const LONG_PTR exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        if ((exStyle & WS_EX_TRANSPARENT) != 0) {
             continue;
         }
         RECT r{};
