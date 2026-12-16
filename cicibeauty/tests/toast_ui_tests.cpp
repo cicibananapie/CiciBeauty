@@ -623,6 +623,9 @@ void testControllerDynamicModeSwitchingAndFullscreenGuard() {
     }, 900));
     CHECK(!ToastControllerTestAccess::hasPending(*h.controller));
     CHECK(ToastControllerTestAccess::desktopGuardActive(*h.controller));
+    // Resuming an already-shown toast after fullscreen deferral must not re-fire onShown.
+    CHECK(shownCount == 1);
+    CHECK(dismissedCount == 0);
 
     // User switches back to OBS -> returns to ObsCorner cleanly.
     h.occluded = false;

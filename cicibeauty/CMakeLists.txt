@@ -602,6 +602,8 @@ if(CICI_BUILD_TESTS)
     elseif(CICI_OS_MACOS)
         set_tests_properties(toast_ui_tests PROPERTIES ENVIRONMENT
             "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+    else()
+        message(FATAL_ERROR "Unsupported platform: toast_ui_tests supports only Windows and macOS")
     endif()
 
     if(NOT OFFICIAL_BUILD)

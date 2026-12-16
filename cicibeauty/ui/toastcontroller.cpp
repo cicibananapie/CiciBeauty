@@ -65,6 +65,7 @@ void ToastController::detach() {
     desktopGuardTimer_->stop();
     pendingRequest_.reset();
     pendingToastSize_ = QSize();
+    pendingAlreadyShown_ = false;
     destroyActiveToast(ToastDismissReason::Programmatic, false, false);
 
     if (attachedObsWindow_ != nullptr) {
@@ -82,17 +83,20 @@ void ToastController::show(const ToastRequest& request) {
     case Decision::ShowObsCorner:
         pendingRequest_.reset();
         pendingToastSize_ = QSize();
+        pendingAlreadyShown_ = false;
         presentRequest(request, ToastAnchorMode::ObsCorner, true);
         break;
     case Decision::ShowDesktopFallback:
         pendingRequest_.reset();
         pendingToastSize_ = QSize();
+        pendingAlreadyShown_ = false;
         presentRequest(request, ToastAnchorMode::DesktopFallback, true);
         break;
     case Decision::DeferPending:
         destroyActiveToast(ToastDismissReason::Replaced, false, true);
         pendingRequest_ = request;
         pendingToastSize_ = toastSize;
+        pendingAlreadyShown_ = false;
         updateDesktopGuardTimer();
         break;
     }
@@ -101,6 +105,7 @@ void ToastController::show(const ToastRequest& request) {
 void ToastController::dismiss(bool animated) {
     pendingRequest_.reset();
     pendingToastSize_ = QSize();
+    pendingAlreadyShown_ = false;
     destroyActiveToast(ToastDismissReason::Programmatic, animated, true);
     updateDesktopGuardTimer();
 }
@@ -323,6 +328,7 @@ void ToastController::reevaluateState() {
             destroyActiveToast(ToastDismissReason::Programmatic, false, false);
             pendingRequest_ = std::move(deferred);
             pendingToastSize_ = currentSize;
+            pendingAlreadyShown_ = true;
             updateDesktopGuardTimer();
         }
     }
@@ -345,12 +351,14 @@ void ToastController::tryFlushPending() {
     }
 
     const ToastRequest candidate = std::move(*pendingRequest_);
+    const bool notifyShown = !pendingAlreadyShown_;
     pendingRequest_.reset();
     pendingToastSize_ = QSize();
+    pendingAlreadyShown_ = false;
 
     const ToastAnchorMode mode =
         (decision == Decision::ShowObsCorner) ? ToastAnchorMode::ObsCorner : ToastAnchorMode::DesktopFallback;
-    presentRequest(candidate, mode, true);
+    presentRequest(candidate, mode, notifyShown);
 }
 
 void ToastController::updateDesktopGuardTimer() {

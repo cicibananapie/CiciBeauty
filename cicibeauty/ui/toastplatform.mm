@@ -47,27 +47,6 @@ bool shouldExcludeFromCapture() {
     return true;
 }
 
-QScreen* resolveHostScreen(QWidget* hostWindow) {
-    QScreen* screen = nullptr;
-    if (hostWindow != nullptr) {
-        // Prefer live geometry center when not minimized, because Qt's cached QWidget::screen()
-        // can lag behind NSWindowDidChangeScreenNotification during cross-display moves.
-        if (!hostWindow->isMinimized()) {
-            const QRect hostFrame = hostWindow->frameGeometry();
-            if (hostFrame.isValid()) {
-                screen = QGuiApplication::screenAt(hostFrame.center());
-            }
-        }
-        if (screen == nullptr) {
-            screen = hostWindow->screen();
-        }
-    }
-    if (screen == nullptr) {
-        screen = QGuiApplication::primaryScreen();
-    }
-    return screen;
-}
-
 #if CICI_OS_MACOS
 // Skip native Cocoa calls under headless QPA platforms (e.g., QT_QPA_PLATFORM=minimal in automated tests).
 bool isNativeCocoaPlatform() {
@@ -96,6 +75,34 @@ HWND nativeHwnd(QWidget* widget) {
         return nullptr;
     }
     return reinterpret_cast<HWND>(widget->winId());
+}
+
+QScreen* resolveMinimizedHostScreenWindows(QWidget* hostWindow) {
+    HWND hwnd = nativeHwnd(hostWindow);
+    if (hwnd == nullptr) {
+        return nullptr;
+    }
+    WINDOWPLACEMENT wp{};
+    wp.length = sizeof(wp);
+    if (GetWindowPlacement(hwnd, &wp) == FALSE) {
+        return nullptr;
+    }
+    HMONITOR mon = MonitorFromRect(&wp.rcNormalPosition, MONITOR_DEFAULTTONEAREST);
+    if (mon == nullptr) {
+        return nullptr;
+    }
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(mon, &mi) == FALSE) {
+        return nullptr;
+    }
+    const QString deviceName = QString::fromWCharArray(mi.szDevice);
+    for (QScreen* candidate : QGuiApplication::screens()) {
+        if (candidate != nullptr && candidate->name() == deviceName) {
+            return candidate;
+        }
+    }
+    return nullptr;
 }
 
 bool readWindowPhysicalRect(HWND hwnd, RECT& outRect) {
@@ -128,6 +135,37 @@ bool isWindowFullyTransparent(HWND hwnd) {
 #else
 #error "Unsupported platform"
 #endif
+
+QScreen* resolveHostScreen(QWidget* hostWindow) {
+    QScreen* screen = nullptr;
+    if (hostWindow != nullptr) {
+        // Prefer live geometry center when not minimized, because Qt's cached QWidget::screen()
+        // can lag behind NSWindowDidChangeScreenNotification during cross-display moves.
+        if (!hostWindow->isMinimized()) {
+            const QRect hostFrame = hostWindow->frameGeometry();
+            if (hostFrame.isValid()) {
+                screen = QGuiApplication::screenAt(hostFrame.center());
+            }
+        }
+#if CICI_OS_MACOS
+#elif CICI_OS_WINDOWS
+        else {
+            // On Windows, minimized windows move to (-32000, -32000) and QWidget::screen() can lag
+            // after cross-display moves; query the restored monitor directly via GetWindowPlacement.
+            screen = resolveMinimizedHostScreenWindows(hostWindow);
+        }
+#else
+#error "Unsupported platform"
+#endif
+        if (screen == nullptr) {
+            screen = hostWindow->screen();
+        }
+    }
+    if (screen == nullptr) {
+        screen = QGuiApplication::primaryScreen();
+    }
+    return screen;
+}
 
 } // namespace
 

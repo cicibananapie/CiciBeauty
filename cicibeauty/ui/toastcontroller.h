@@ -96,6 +96,7 @@ private:
     std::optional<ToastAnchorMode> activeMode_;
     std::optional<ToastRequest> pendingRequest_;
     QSize pendingToastSize_;
+    bool pendingAlreadyShown_ = false;
     QTimer* desktopGuardTimer_ = nullptr;
     bool repositioningToast_ = false;
 };
