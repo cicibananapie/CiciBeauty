@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // See LICENSES/GPL-2.0-or-later.txt for the full license text.
 
+#include <algorithm>
 #include <vector>
 #include <fstream>
 #include <filesystem>
@@ -34,7 +35,6 @@
 #include "nlohmann/json.hpp"
 #include "accountentrywidget.h"
 #include "commonui.h"
-#include "settingaccessoverlay.h"
 #include "settingcontroller.h"
 #include "subscriptionui.h"
 
@@ -61,6 +61,7 @@
 #include "../router/featurerouter.h"
 #include "jsonutility.h"
 #include "../statistics/settingsanalytics.h"
+#include "../statistics/subscriptionanalytics.h"
 #include "../subscription/subscriptioncontroller.h"
 
 namespace {
@@ -122,6 +123,45 @@ int settingPageFromRouteSegment(std::u8string_view segment) {
         return PageImportExport;
     }
     return -1;
+}
+
+bool isBrowseOrDisableOperation(const nlohmann::json& op) {
+    if (!op.is_object() || !op.contains("op") || !op["op"].is_string() ||
+        !op.contains("path") || !op["path"].is_string()) {
+        return false;
+    }
+
+    const std::string& path = op["path"].get_ref<const std::string&>();
+    if (op["op"] == "remove" ||
+        path == "/selected" || path == "/filters/selectedTab" || path == "/makeup/selected" ||
+        path == "/lensEffects/selected" || path == "/lensEffects/shotAtmosphere/selectedTab" ||
+        path == "/spEffects/selected" || path == "/aiEffects/selected") {
+        return true;
+    }
+
+    if (!op.contains("value")) {
+        return false;
+    }
+    const auto& value = op["value"];
+    if (value.is_boolean() && !value.get<bool>()) {
+        return true;
+    }
+    if ((value.is_number_unsigned() && value.get<uint64_t>() == 0) ||
+        (value.is_number_integer() && value.get<int64_t>() == 0)) {
+        return path == "/keying/mode" || path == "/lensEffects/basicLens/selectedSplit" ||
+               (path != "/beauty/selected" && path != "/bodyShaping/selected" &&
+                path.ends_with("/selected"));
+    }
+    return false;
+}
+
+bool shouldPromptPurchaseForPatch(const nlohmann::json& patch) {
+    if (!patch.is_array()) {
+        return !isBrowseOrDisableOperation(patch);
+    }
+    return std::any_of(patch.begin(), patch.end(), [](const nlohmann::json& op) {
+        return !isBrowseOrDisableOperation(op);
+    });
 }
 
 void reportSettingsTabClick(GlobalModel* app_, int row) {
@@ -431,7 +471,14 @@ void SettingController::createUI() {
     //qqService_->installEventFilter(this);
     //guide_->installEventFilter(this);
     
-    accessOverlay_ = new SettingAccessOverlay(app_, this);
+    accessOverlay_ = new QWidget(this);
+    accessOverlay_->setObjectName(QStringLiteral("settingAccessOverlay"));
+    accessOverlay_->setFocusPolicy(Qt::StrongFocus);
+    accessOverlay_->setAttribute(Qt::WA_StyledBackground, true);
+    accessOverlay_->setStyleSheet(QStringLiteral(
+        "QWidget#settingAccessOverlay {"
+        "  background-color: rgba(8, 11, 18, 150);"
+        "}"));
     accessOverlay_->setGeometry(this->rect());
     accessOverlay_->hide();
 
@@ -445,9 +492,6 @@ void SettingController::createUI() {
                      [this](LoginFailureReason, const std::u8string& error) {
         onLoginFailed(error);
     });
-    QObject::connect(app_->subscriptionController(),
-                     &SubscriptionController::subscriptionInfoUpdated,
-                     this, &SettingController::updateAccessOverlay);
     QObject::connect(app_->settingConfig(), &ISettingConfig::configAdjusted, this,
                      [this](const std::u8string& id) {
         if (id == selectedSourceUuid()) {
@@ -477,25 +521,11 @@ void SettingController::updateAccessOverlay() {
     QWidget* focused = QApplication::focusWidget();
     const bool moveFocusToOverlay = focused != nullptr && isAncestorOf(focused)
         && focused != accountEntry_ && !accountEntry_->isAncestorOf(focused)
-        && focused != restoreDefaultsBtn_
         && focused != accessOverlay_ && !accessOverlay_->isAncestorOf(focused);
     updateSettingControlsEnabled();
 
     if (!app_->loginLogic()->hasUsableSession()) {
-        updateAccessOverlayGeometry(true);
-        accessOverlay_->showLoginMask();
-        accessOverlay_->show();
-        accessOverlay_->raise();
-        if (moveFocusToOverlay) {
-            accessOverlay_->setFocus(Qt::OtherFocusReason);
-        }
-        return;
-    }
-
-    const SubscriptionType type = app_->subscriptionController()->subscriptionType();
-    if (type == NotSubscribed || type == Expired) {
-        updateAccessOverlayGeometry(true);
-        accessOverlay_->showSubscription();
+        updateAccessOverlayGeometry();
         accessOverlay_->show();
         accessOverlay_->raise();
         if (moveFocusToOverlay) {
@@ -508,9 +538,9 @@ void SettingController::updateAccessOverlay() {
     accessOverlay_->hide();
 }
 
-void SettingController::updateAccessOverlayGeometry(bool allowAccountAccess) {
+void SettingController::updateAccessOverlayGeometry() {
     accessOverlay_->setGeometry(rect());
-    if (!allowAccountAccess || accountEntry_ == nullptr) {
+    if (accountEntry_ == nullptr) {
         accessOverlay_->clearMask();
         return;
     }
@@ -518,22 +548,14 @@ void SettingController::updateAccessOverlayGeometry(bool allowAccountAccess) {
     const QPoint accountBottomLeft =
         accountEntry_->mapTo(this, QPoint(0, accountEntry_->height()))
         - accessOverlay_->pos();
-    const int accountAccessHeight = app_->loginLogic()->hasUsableSession()
-        ? accountEntry_->maximumInteractiveHeight()
-        : accountEntry_->height();
     const QRect accountAccessRect(
         accountBottomLeft.x(),
-        accountBottomLeft.y() - accountAccessHeight,
+        accountBottomLeft.y() - accountEntry_->height(),
         accountEntry_->width(),
-        accountAccessHeight);
+        accountEntry_->height());
 
     QRegion overlayRegion(accessOverlay_->rect());
     overlayRegion -= QRegion(accountAccessRect.intersected(accessOverlay_->rect()));
-    if (app_->loginLogic()->hasUsableSession()) {
-        const QRect restoreAccessRect(restoreDefaultsBtn_->mapTo(this, QPoint(0, 0)) - accessOverlay_->pos(),
-                                      restoreDefaultsBtn_->size());
-        overlayRegion -= QRegion(restoreAccessRect.intersected(accessOverlay_->rect()));
-    }
     accessOverlay_->setMask(overlayRegion);
 }
 
@@ -715,6 +737,11 @@ void SettingController::applySettingPatch(const nlohmann::json& patch) {
     }
 
     model->applySettingPatch(patch);
+
+    if (!canUseEffects(app_->subscriptionController()->subscriptionType()) &&
+        shouldPromptPurchaseForPatch(patch)) {
+        app_->showSubscriptionPurchasePrompt(this, SubscriptionUiSource::EffectIntercept);
+    }
 }
 
 void SettingController::refreshAccountWidgets() {
@@ -1008,8 +1035,7 @@ bool SettingController::isSettingTabEnabled(int row) const {
 }
 
 bool SettingController::hasSettingsAccess() const {
-    const SubscriptionType type = app_->subscriptionController()->subscriptionType();
-    return app_->loginLogic()->hasUsableSession() && type != NotSubscribed && type != Expired;
+    return app_->loginLogic()->hasUsableSession();
 }
 
 void SettingController::updateSettingControlsEnabled() {
@@ -1018,7 +1044,7 @@ void SettingController::updateSettingControlsEnabled() {
         && model->sourceUuid() == selectedSourceUuid() && app_->settingConfig()->isReady()
         && !settingsReplacementPending_;
     const bool hasAccess = hasSettingsAccess();
-    restoreDefaultsBtn_->setEnabled(hasFilter && app_->loginLogic()->hasUsableSession());
+    restoreDefaultsBtn_->setEnabled(hasFilter && hasAccess);
     sourceCombo_->setEnabled(sourceCombo_->count() > 0 && !settingsReplacementPending_ && hasAccess);
     refreshApplyFilterButton();
     feedbackBtn_->setEnabled(hasAccess);
@@ -1285,58 +1311,6 @@ void SettingController::onLogouted() {
         updateAccessOverlay();
     }, Qt::QueuedConnection);
 }
-
-/*bool SettingController::eventFilter(QObject *watched, QEvent *event) {
-    if (watched != qqService_ && watched != guide_) {
-        return QWidget::eventFilter(watched, event);
-    }
-    
-    if (event->type() == QEvent::Enter) {
-        if (watched == qqService_) {
-            qqService_->setCursor(Qt::PointingHandCursor);
-        }
-        else if (watched == guide_) {
-            guide_->setCursor(Qt::PointingHandCursor);
-        }
-        else {
-            assert(false);
-        }
-        
-        return true;
-    }
-    else if (event->type() == QEvent::Leave) {
-        if (watched == qqService_) {
-            qqService_->setCursor(Qt::ArrowCursor);
-        }
-        else if (watched == guide_) {
-            guide_->setCursor(Qt::ArrowCursor);
-        }
-        else {
-            assert(false);
-        }
-        
-        return true;
-    }
-    else if (event->type() == QEvent::MouseButtonPress) {
-        QMouseEvent *mouseEvent = static_cast<QMouseEvent*>(event);
-        if (mouseEvent->button() == Qt::LeftButton) {
-            if (watched == qqService_) {
-                reportSupportUiAction(app_, SupportUiAction::QqServiceClick);
-                //todo...
-            }
-            else if (watched == guide_) {
-                reportSupportUiAction(app_, SupportUiAction::GuideClick);
-                //todo...
-            }
-            else {
-                assert(false);
-            }
-            return true;
-        }
-    }
-    
-    return QWidget::eventFilter(watched, event);
-}*/
 
 void SettingController::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);

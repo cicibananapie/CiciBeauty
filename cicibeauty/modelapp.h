@@ -22,6 +22,7 @@ class LumaRequestScope;
 class LumaAccess;
 class QObject;
 class QWidget;
+enum class SubscriptionUiSource;
 namespace CiciRoute {
 class FeatureRouter;
 }
@@ -74,4 +75,6 @@ public:
 	virtual void registerFilterModelChangeObserver(IFilterModelChangeObserver *observer) = 0;
 	virtual void unregisterFilterModelChangeObserver(IFilterModelChangeObserver *observer) = 0;
 	virtual CiciRoute::FeatureRouter *featureRouter() const = 0;
+	virtual void startSubscriptionPurchase(QWidget* parent, SubscriptionUiSource source) = 0;
+	virtual void showSubscriptionPurchasePrompt(QWidget* parent, SubscriptionUiSource source) = 0;
 };

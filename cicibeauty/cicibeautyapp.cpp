@@ -57,12 +57,14 @@
 #include "statistics/cicireport.h"
 #include "protocol/session.h"
 #include "statistics/settingsanalytics.h"
+#include "statistics/subscriptionanalytics.h"
 #include "subscription/subscriptioncontroller.h"
 #include "ui/assetsmgr.h"
 #include "ui/contextbarentrycontroller.h"
 #include "ui/loginwidget.h"
 #include "ui/settingcontroller.h"
 #include "ui/sourcelistcicistatuscontroller.h"
+#include "ui/subscriptionui.h"
 #include "ui/tipswidget.h"
 #include "ui/toastcontroller.h"
 #include "update/updateclient.h"
@@ -641,6 +643,43 @@ bool CiciBeautyApp::ensureToastControllerAttached() {
     return toastController_->attach();
 }
 
+void CiciBeautyApp::startSubscriptionPurchase(QWidget* parent, SubscriptionUiSource source) {
+    if (subscriptionWidget_ == nullptr) {
+        subscriptionWidget_ = new SubscriptionWidget(this, nullptr);
+    }
+    QWidget* host = parent != nullptr
+        ? parent
+        : reinterpret_cast<QWidget*>(obs_frontend_get_main_window());
+    subscriptionWidget_->startPurchase(host, source);
+}
+
+void CiciBeautyApp::showSubscriptionPurchasePrompt(QWidget* parent, SubscriptionUiSource source) {
+    if (subscriptionWidget_ == nullptr) {
+        subscriptionWidget_ = new SubscriptionWidget(this, nullptr);
+    }
+    QWidget* host = parent != nullptr
+        ? parent
+        : reinterpret_cast<QWidget*>(obs_frontend_get_main_window());
+    subscriptionWidget_->showPurchasePrompt(host, source);
+}
+
+void CiciBeautyApp::syncSubscriptionToast() {
+    if (subscriptionController_ == nullptr || !ensureToastControllerAttached() ||
+        toastController_ == nullptr) {
+        return;
+    }
+    const SubscriptionStatus status{
+        subscriptionController_->uid(),
+        subscriptionController_->subscriptionType(),
+        subscriptionController_->howManyDaysBeforeExpire(),
+        subscriptionController_->expireTime(),
+        subscriptionController_->dailyRemainingSeconds(),
+    };
+    toastController_->syncSubscriptionStatus(status, [this]() {
+        startSubscriptionPurchase(nullptr, SubscriptionUiSource::FloatingToast);
+    });
+}
+
 void CiciBeautyApp::onUISelectedSourceChanged(const std::u8string &id) {
     CiciBeautyFilterInstance *filter = nullptr;
     if (id.empty()) {
@@ -844,6 +883,12 @@ void CiciBeautyApp::startGlobalServices() {
     }
 
     subscriptionController_ = std::make_unique<SubscriptionController>(this);
+    QObject::connect(subscriptionController_.get(), &SubscriptionController::subscriptionInfoUpdated,
+                     this, &CiciBeautyApp::syncSubscriptionToast);
+    QObject::connect(subscriptionController_.get(), &SubscriptionController::aboutToExpire,
+                     this, &CiciBeautyApp::syncSubscriptionToast);
+    QObject::connect(subscriptionController_.get(), &SubscriptionController::expired,
+                     this, &CiciBeautyApp::syncSubscriptionToast);
     initFeatureRouter();
     ensureLoginLogic();
     ensureSettingConfig();
@@ -908,6 +953,11 @@ void CiciBeautyApp::stopGlobalServices() {
             loginWidget_->close();
             loginWidget_->deleteLater();
             loginWidget_ = nullptr;
+        }
+        if (subscriptionWidget_ != nullptr) {
+            subscriptionWidget_->close();
+            subscriptionWidget_->deleteLater();
+            subscriptionWidget_ = nullptr;
         }
     });
     runShutdownPhase("obs_ui", [this]() {
@@ -1376,6 +1426,7 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
         ensureContextBarEntryAttached();
         ensureSourceListCiciStatusAttached();
         ensureToastControllerAttached();
+        syncSubscriptionToast();
         QObject::connect(loginLogic_.get(), &LoginLogic::manualLoginRequired,
                          this, &CiciBeautyApp::promptLoginOnStartupIfNeeded, Qt::UniqueConnection);
         QObject::connect(loginLogic_.get(), &LoginLogic::loginFailed,

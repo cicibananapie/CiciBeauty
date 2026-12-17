@@ -6,6 +6,7 @@
 
 #include <QWidget>
 
+#include "../statistics/subscriptionanalytics.h"
 #include "../subscription/subscriptioncontroller.h"
 
 class GlobalModel;
@@ -26,6 +27,8 @@ private:
 private:
     GlobalModel* app_ = nullptr;
     QLabel* messageLabel_ = nullptr;
+    QPushButton* actionButton_ = nullptr;
+    QPushButton* closeButton_ = nullptr;
 };
 
 class PurchasePromptPage : public QWidget {
@@ -41,7 +44,6 @@ signals:
 private:
     QLabel* titleLabel_ = nullptr;
     QLabel* descriptionLabel_ = nullptr;
-    QLabel* trialOfferLabel_ = nullptr;
     QPushButton* purchaseButton_ = nullptr;
 };
 
@@ -84,11 +86,20 @@ class SubscriptionWidget : public QWidget {
 public:
     explicit SubscriptionWidget(GlobalModel* app, QWidget* parent = nullptr);
 
+    // Active purchase entry (e.g. tips bar, account entry, floating toast):
+    // opens browser, switches directly to PaymentPendingPage, and starts polling.
+    void startPurchase(QWidget* parent, SubscriptionUiSource source);
+
+    // Passive intercept entry (e.g. blocked effect activation):
+    // shows PurchasePromptPage without opening browser or starting polling yet.
+    void showPurchasePrompt(QWidget* parent, SubscriptionUiSource source);
+
 signals:
     void purchaseRequested();
     void paymentCompleted();
 
 private:
+    void showAsModal(QWidget* parent);
     void beginPurchase();
     void confirmPaymentCompleted();
     void retryChecking();
@@ -109,4 +120,5 @@ private:
     CheckFailedPage* checkFailedPage_ = nullptr;
     QTimer* paymentPollingTimer_ = nullptr;
     QTimer* paymentTimeoutTimer_ = nullptr;
+    SubscriptionUiSource currentSource_ = SubscriptionUiSource::EffectIntercept;
 };

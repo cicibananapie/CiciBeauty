@@ -176,10 +176,6 @@ void AccountEntryWidget::clearAccount() {
     updateSubscriptionStatus();
 }
 
-int AccountEntryWidget::maximumInteractiveHeight() const {
-    return kExpandedHeight;
-}
-
 void AccountEntryWidget::updateSubscriptionStatus() {
     QString text;
     const auto* login = app_->loginLogic();
@@ -193,36 +189,36 @@ void AccountEntryWidget::updateSubscriptionStatus() {
             text = tr("Login service unavailable.");
         }
     } else if (subscription->uid() == login->uid()) {
-        const SubscriptionType2 type = subscription->subscriptionType2();
+        const SubscriptionType type = subscription->subscriptionType();
         switch (type) {
-        case SubscriptionType2::None:
+        case SubscriptionType::None:
             text = tr("Membership is not activated");
             break;
-        case SubscriptionType2::Temporary:
+        case SubscriptionType::Temporary:
             text = tr("Confirming membership status");
             break;
-        case SubscriptionType2::FreeTrial:
+        case SubscriptionType::FreeTrial:
             text = tr("%1 membership, expires %2")
                        .arg(SubscriptionUi::membershipTypeName(type),
                             SubscriptionUi::expirationDate(subscription->expireTime()));
             break;
-        case SubscriptionType2::WatermarkTrial:
+        case SubscriptionType::WatermarkTrial:
             text = tr("Trial (watermark), expires %1")
                        .arg(SubscriptionUi::expirationDate(subscription->expireTime()));
             break;
-        case SubscriptionType2::DailyFree: {
+        case SubscriptionType::DailyFree: {
             const uint32_t remainingSec = subscription->dailyRemainingSeconds();
             const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
             text = tr("Daily free · %1 min left").arg(remainingMin);
             break;
         }
-        case SubscriptionType2::DailyFreeExhausted:
+        case SubscriptionType::DailyFreeExhausted:
             text = tr("Daily free time used up");
             break;
-        case SubscriptionType2::Monthly:
-        case SubscriptionType2::OneMonth:
-        case SubscriptionType2::Yearly:
-        case SubscriptionType2::OneYear:
+        case SubscriptionType::Monthly:
+        case SubscriptionType::OneMonth:
+        case SubscriptionType::Yearly:
+        case SubscriptionType::OneYear:
             text = tr("%1 membership, expires %2")
                        .arg(SubscriptionUi::membershipTypeName(type),
                             SubscriptionUi::expirationDate(subscription->expireTime()));

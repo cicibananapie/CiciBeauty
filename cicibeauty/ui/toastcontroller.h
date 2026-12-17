@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <optional>
+#include <string>
 
 #include <QObject>
 #include <QPointer>
@@ -14,6 +16,7 @@
 #include <QString>
 
 #include "floatingtoastwidget.h"
+#include "protocol/account.h"
 #include "toastplatform.h"
 
 class QTimer;
@@ -52,6 +55,7 @@ public:
 
     void show(const ToastRequest& request);
     void dismiss(bool animated = false);
+    void syncSubscriptionStatus(const SubscriptionStatus& status, std::function<void()> onUpgrade);
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -98,6 +102,8 @@ private:
     std::optional<ToastRequest> pendingRequest_;
     QSize pendingToastSize_;
     bool pendingAlreadyShown_ = false;
+    std::u8string lastSubscriptionUid_;
+    uint8_t shownSubscriptionToastMask_ = 0;
     std::optional<ToastAnchorMode> pendingLastMode_;
     QTimer* desktopGuardTimer_ = nullptr;
     bool repositioningToast_ = false;

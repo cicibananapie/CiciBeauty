@@ -3,14 +3,44 @@
 // See LICENSES/GPL-2.0-or-later.txt for the full license text.
 
 #include "subscriptioncontroller.h"
-#include "../modelapp.h"
 
 #include "../lumaclient.h"
+#include "../modelapp.h"
 #include "log.h"
 
 using namespace cici::protocol;
 
 SubscriptionController::SubscriptionController(GlobalModel* app) : app_(app) {
+    dailyCountdownTimer_.setSingleShot(true);
+    QObject::connect(&dailyCountdownTimer_, &QTimer::timeout, this, [this]() {
+        if (status_.type != SubscriptionType::DailyFree) {
+            return;
+        }
+        scheduleDailyCountdown();
+        emit subscriptionInfoUpdated();
+    });
+}
+
+void SubscriptionController::applyStatus(SubscriptionStatus status) {
+    status_ = std::move(status);
+    if (status_.type == SubscriptionType::DailyFree && status_.dailyRemainingSeconds > 0) {
+        dailyFreeEndTime_ =
+            std::chrono::steady_clock::now() + std::chrono::seconds(status_.dailyRemainingSeconds);
+        scheduleDailyCountdown();
+    } else {
+        dailyFreeEndTime_ = {};
+        dailyCountdownTimer_.stop();
+    }
+}
+
+void SubscriptionController::scheduleDailyCountdown() {
+    const uint32_t remSec = dailyRemainingSeconds();
+    if (remSec == 0) {
+        dailyCountdownTimer_.stop();
+        return;
+    }
+    const uint32_t delaySec = (remSec - 1) % 60 + 1;
+    dailyCountdownTimer_.start(static_cast<int>(delaySec * 1000 + 50));
 }
 
 void SubscriptionController::bindLumaSession() {
@@ -31,7 +61,7 @@ void SubscriptionController::bindLumaSession() {
 
             if (method == "subscription.expired" &&
                 (!body.contains("previousType") || !body["previousType"].is_number_unsigned() ||
-                 body["previousType"].get<uint64_t>() > Expired)) {
+                 body["previousType"].get<uint64_t>() > static_cast<uint64_t>(SubscriptionType::OneYear))) {
                 return;
             }
 
@@ -41,7 +71,7 @@ void SubscriptionController::bindLumaSession() {
                 return;
             }
             requests_.reset();
-            status_ = std::move(status);
+            applyStatus(std::move(status));
             if (method == "subscription.updated") {
                 emit subscriptionInfoUpdated();
             } else if (method == "subscription.expired") {
@@ -52,7 +82,7 @@ void SubscriptionController::bindLumaSession() {
         },
         [this]() {
             requests_.reset();
-            status_ = SubscriptionStatus{};
+            applyStatus(SubscriptionStatus{});
             emit subscriptionInfoUpdated();
         });
 }
@@ -67,7 +97,7 @@ void SubscriptionController::refresh() {
     requests_.callAsync(app_, u8"refresh", "subscription.refresh", nlohmann::json::object(), [this](CallResult result) {
         SubscriptionStatus status;
         if (result.ok() && readSubscriptionStatus(result.body, status)) {
-            status_ = std::move(status);
+            applyStatus(std::move(status));
             emit subscriptionInfoUpdated();
         } else {
             LogWarn << "subscription refresh failed, status=" << static_cast<int>(result.status) << logEnd;

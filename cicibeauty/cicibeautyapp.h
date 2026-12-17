@@ -35,6 +35,7 @@ class SettingConfig;
 class SettingController;
 class SourceListCiciStatusController;
 class SubscriptionController;
+class SubscriptionWidget;
 class TipsWidget;
 class ToastController;
 class UpdateClient;
@@ -125,6 +126,7 @@ private:
     void addToolMenuItem();
     bool ensureSourceListCiciStatusAttached();
     bool ensureToastControllerAttached();
+    void syncSubscriptionToast();
     void autoLogin();
     void showLoginWindow();
     void promptLoginOnStartupIfNeeded();
@@ -158,6 +160,8 @@ private:    //GlobalModel
                                     const std::u8string& trigger) override;
     void registerFilterModelChangeObserver(IFilterModelChangeObserver *observer) override;
     void unregisterFilterModelChangeObserver(IFilterModelChangeObserver *observer) override;
+    void startSubscriptionPurchase(QWidget* parent, SubscriptionUiSource source) override;
+    void showSubscriptionPurchasePrompt(QWidget* parent, SubscriptionUiSource source) override;
     
 private:
     mutable std::recursive_mutex lumaMutex_;
@@ -179,6 +183,7 @@ private:
     std::unique_ptr<SubscriptionController> subscriptionController_;
     std::unique_ptr<CiciRoute::FeatureRouter> featureRouter_;
     QPointer<LoginWidget> loginWidget_;
+    QPointer<SubscriptionWidget> subscriptionWidget_;
     QObject* removedSourceGuard_ = nullptr;
 
     std::vector<std::unique_ptr<CiciBeautyFilterInstance>> filters_;

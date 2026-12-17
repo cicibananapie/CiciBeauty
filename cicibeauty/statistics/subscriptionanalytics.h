@@ -15,14 +15,14 @@ enum class SubscriptionUiAction {
 };
 
 enum class SubscriptionUiSource {
-    AccessOverlay,
     ExpirationTip,
+    EffectIntercept,
+    FloatingToast,
 };
 
 enum class SubscriptionPurchaseIntent {
     None,
     Subscribe,
-    Renew,
 };
 
 void reportSubscriptionUiAction(GlobalModel* app, SubscriptionUiAction action,

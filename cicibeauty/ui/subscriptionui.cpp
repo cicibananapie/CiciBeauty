@@ -4,11 +4,14 @@
 
 #include "subscriptionui.h"
 
+#include <QGuiApplication>
 #include <QLabel>
 #include <QPushButton>
+#include <QScreen>
 #include <QStackedLayout>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include "log.h"
 #include "../modelapp.h"
@@ -22,28 +25,28 @@ constexpr int kPaymentPollingIntervalMs = 10 * 1000;
 constexpr int kPaymentPendingTimeoutMs = 10 * 60 * 1000;
 constexpr int kPaymentCheckingTimeoutMs = 2 * 60 * 1000;
 
-bool isConfirmedSubscription(SubscriptionType type) {
-    return type != NotSubscribed && type != Expired && type != Temporary;
-}
-
 const char* subscriptionTypeLogName(SubscriptionType type) {
     switch (type) {
-    case NotSubscribed:
-        return "NotSubscribed";
-    case Trial:
-        return "Trial";
-    case Temporary:
+    case SubscriptionType::None:
+        return "None";
+    case SubscriptionType::Temporary:
         return "Temporary";
-    case Monthly:
+    case SubscriptionType::FreeTrial:
+        return "FreeTrial";
+    case SubscriptionType::WatermarkTrial:
+        return "WatermarkTrial";
+    case SubscriptionType::DailyFree:
+        return "DailyFree";
+    case SubscriptionType::DailyFreeExhausted:
+        return "DailyFreeExhausted";
+    case SubscriptionType::Monthly:
         return "Monthly";
-    case OneMonth:
+    case SubscriptionType::OneMonth:
         return "OneMonth";
-    case Yearly:
+    case SubscriptionType::Yearly:
         return "Yearly";
-    case OneYear:
+    case SubscriptionType::OneYear:
         return "OneYear";
-    case Expired:
-        return "Expired";
     }
 
     return "Unknown";
@@ -116,9 +119,9 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
     messageLabel_->setStyleSheet(QStringLiteral(
         "color: #F3D38A; border: none; background-color: transparent;"));
 
-    auto* renewButton = new QPushButton(tr("Renew Now"), this);
-    renewButton->setCursor(Qt::PointingHandCursor);
-    renewButton->setStyleSheet(QStringLiteral(
+    actionButton_ = new QPushButton(tr("Upgrade Now"), this);
+    actionButton_->setCursor(Qt::PointingHandCursor);
+    actionButton_->setStyleSheet(QStringLiteral(
         "QPushButton {"
         "  color: #58C7FF;"
         "  background-color: transparent;"
@@ -129,11 +132,11 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
         "  color: #8AD8FF;"
         "}"));
 
-    auto* closeButton = new QPushButton(QStringLiteral("\u00d7"), this);
-    closeButton->setToolTip(tr("Close"));
-    closeButton->setCursor(Qt::PointingHandCursor);
-    closeButton->setFixedSize(28, 28);
-    closeButton->setStyleSheet(QStringLiteral(
+    closeButton_ = new QPushButton(QStringLiteral("\u00d7"), this);
+    closeButton_->setToolTip(tr("Close"));
+    closeButton_->setCursor(Qt::PointingHandCursor);
+    closeButton_->setFixedSize(28, 28);
+    closeButton_->setStyleSheet(QStringLiteral(
         "QPushButton {"
         "  color: #B8BEC9;"
         "  background-color: transparent;"
@@ -149,8 +152,8 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
     layout->setSpacing(8);
     layout->addWidget(messageLabel_);
     layout->addStretch();
-    layout->addWidget(renewButton);
-    layout->addWidget(closeButton);
+    layout->addWidget(actionButton_);
+    layout->addWidget(closeButton_);
 
     auto* controller = app_->subscriptionController();
     QObject::connect(controller,
@@ -165,14 +168,12 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
                      &SubscriptionController::expired,
                      this,
                      &SubscriptionTipWidget::updateSubscriptionState);
-    QObject::connect(renewButton, &QPushButton::clicked,
+    QObject::connect(actionButton_, &QPushButton::clicked,
                      this, [this]() {
-                         reportSubscriptionUiAction(app_, SubscriptionUiAction::PurchaseClick,
-                             SubscriptionUiSource::ExpirationTip,
-                             SubscriptionPurchaseIntent::Renew);
-                         app_->subscriptionController()->openPurchasePage();
+                         app_->startSubscriptionPurchase(
+                             window(), SubscriptionUiSource::ExpirationTip);
                      });
-    QObject::connect(closeButton, &QPushButton::clicked,
+    QObject::connect(closeButton_, &QPushButton::clicked,
                      this, [this]() {
                          reportSubscriptionUiAction(app_, SubscriptionUiAction::TipCloseClick,
                              SubscriptionUiSource::ExpirationTip);
@@ -184,30 +185,83 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
 
 void SubscriptionTipWidget::updateSubscriptionState() {
     auto* controller = app_->subscriptionController();
+    if (controller->uid().empty()) {
+        hide();
+        return;
+    }
+
     const SubscriptionType type = controller->subscriptionType();
-    if (!controller->isVip() || type == Temporary) {
-        hide();
-        return;
-    }
-
     const uint32_t days = controller->howManyDaysBeforeExpire();
-    if (days == 0 || days > 7) {
+
+    switch (type) {
+    case SubscriptionType::None:
+    case SubscriptionType::Temporary:
         hide();
         return;
-    }
-
-    const QString typeName = SubscriptionUi::membershipTypeName(type);
-    if (days == 1) {
+    case SubscriptionType::FreeTrial:
+        if (days != 1) {
+            hide();
+            return;
+        }
         messageLabel_->setText(
-            tr("Your %1 membership expires tomorrow.").arg(typeName));
-    }
-    else {
+            tr("Tomorrow your trial will include a watermark. Upgrade to keep watermark-free effects."));
+        actionButton_->setText(tr("Upgrade Now"));
+        closeButton_->show();
+        show();
+        return;
+    case SubscriptionType::WatermarkTrial:
+        if (days <= 1) {
+            messageLabel_->setText(
+                tr("Watermark trial expires tomorrow. Upgrade to remove the watermark."));
+        } else {
+            messageLabel_->setText(
+                tr("Watermark trial · %1 days left. Upgrade to remove the watermark.").arg(days));
+        }
+        actionButton_->setText(tr("Upgrade Now"));
+        closeButton_->show();
+        show();
+        return;
+    case SubscriptionType::DailyFree: {
+        const uint32_t remainingSec = controller->dailyRemainingSeconds();
+        const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
         messageLabel_->setText(
-            tr("Your %1 membership expires in %2 days.")
-                .arg(typeName)
-                .arg(days));
+            tr("Daily free · %1 min left (with watermark).").arg(remainingMin));
+        actionButton_->setText(tr("Upgrade Now"));
+        closeButton_->show();
+        show();
+        return;
     }
-    show();
+    case SubscriptionType::DailyFreeExhausted:
+        messageLabel_->setText(
+            tr("Daily free time used up. Upgrade for unlimited watermark-free use."));
+        actionButton_->setText(tr("Upgrade Now"));
+        closeButton_->hide();
+        show();
+        return;
+    case SubscriptionType::Monthly:
+    case SubscriptionType::OneMonth:
+    case SubscriptionType::Yearly:
+    case SubscriptionType::OneYear: {
+        if (days == 0 || days > 7) {
+            hide();
+            return;
+        }
+        const QString typeName = SubscriptionUi::membershipTypeName(type);
+        if (days == 1) {
+            messageLabel_->setText(
+                tr("Your %1 membership expires tomorrow.").arg(typeName));
+        } else {
+            messageLabel_->setText(
+                tr("Your %1 membership expires in %2 days.")
+                    .arg(typeName)
+                    .arg(days));
+        }
+        actionButton_->setText(tr("Renew Now"));
+        closeButton_->show();
+        show();
+        return;
+    }
+    }
 }
 
 PurchasePromptPage::PurchasePromptPage(QWidget* parent)
@@ -227,64 +281,39 @@ PurchasePromptPage::PurchasePromptPage(QWidget* parent)
 
     titleLabel_ = createPageTitle({}, this);
     descriptionLabel_ = createPageDescription({}, this);
-    trialOfferLabel_ = new QLabel(
-        tr("New users can enjoy a free 7-day trial"), this);
-    trialOfferLabel_->setObjectName(QStringLiteral("newUserTrialOfferLabel"));
-    trialOfferLabel_->setAlignment(Qt::AlignCenter);
-    trialOfferLabel_->setSizePolicy(
-        QSizePolicy::Expanding, QSizePolicy::Preferred);
-    trialOfferLabel_->setStyleSheet(QStringLiteral(
-        "font-size: 13px; color: #F3D38A;"
-        "border: none; background-color: transparent;"));
-    trialOfferLabel_->hide();
     purchaseButton_ = createPageButton({}, this);
 
-    auto* footerLabel = new QLabel(
-        tr("Your live output is not affected. Settings are temporarily unavailable."),
-        this);
-    footerLabel->setAlignment(Qt::AlignCenter);
-    footerLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    footerLabel->setWordWrap(true);
-    footerLabel->setStyleSheet(QStringLiteral(
-        "font-size: 11px; color: #858B98;"
-        "border: none; background-color: transparent;"));
-
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(20, 27, 20, 22);
+    layout->setContentsMargins(20, 28, 20, 28);
     layout->setSpacing(0);
+    layout->addStretch();
     layout->addWidget(badgeLabel, 0, Qt::AlignHCenter);
-    layout->addSpacing(13);
+    layout->addSpacing(14);
     layout->addWidget(titleLabel_);
-    layout->addSpacing(9);
-    layout->addWidget(descriptionLabel_);
     layout->addSpacing(10);
-    layout->addWidget(trialOfferLabel_);
-    layout->addSpacing(8);
+    layout->addWidget(descriptionLabel_);
+    layout->addSpacing(20);
     layout->addWidget(purchaseButton_, 0, Qt::AlignHCenter);
-    layout->addSpacing(15);
-    layout->addWidget(footerLabel);
+    layout->addStretch();
 
     QObject::connect(purchaseButton_, &QPushButton::clicked,
                      this, &PurchasePromptPage::purchaseRequested);
+    setSubscriptionType(SubscriptionType::None);
 }
 
 void PurchasePromptPage::setSubscriptionType(SubscriptionType type) {
-    if (type == NotSubscribed) {
-        trialOfferLabel_->show();
-        titleLabel_->setText(tr("Membership Not Activated"));
+    if (type == SubscriptionType::DailyFreeExhausted) {
+        titleLabel_->setText(tr("Daily Free Time Used Up"));
         descriptionLabel_->setText(
-            tr("Subscribe to use advanced beauty tools, AI effects, effect assets, and saved presets."));
-        purchaseButton_->setText(tr("Subscribe Now"));
+            tr("Upgrade to Cici VIP for unlimited watermark-free beauty tools, AI effects, effect assets, and saved presets."));
+        purchaseButton_->setText(tr("Upgrade Now"));
         return;
     }
 
-    if (type == Expired) {
-        trialOfferLabel_->hide();
-        titleLabel_->setText(tr("Membership Expired"));
-        descriptionLabel_->setText(
-            tr("Renew to continue using advanced beauty tools, AI effects, effect assets, and saved presets."));
-        purchaseButton_->setText(tr("Renew Now"));
-    }
+    titleLabel_->setText(tr("Upgrade to Cici VIP"));
+    descriptionLabel_->setText(
+        tr("Subscribe to use advanced beauty tools, AI effects, effect assets, and saved presets."));
+    purchaseButton_->setText(tr("Subscribe Now"));
 }
 
 PaymentPendingPage::PaymentPendingPage(QWidget* parent)
@@ -363,6 +392,13 @@ CheckFailedPage::CheckFailedPage(QWidget* parent)
 
 SubscriptionWidget::SubscriptionWidget(GlobalModel* app, QWidget* parent)
     : QWidget(parent), app_(app) {
+    setWindowTitle(tr("Cici Beauty"));
+    setWindowFlags(Qt::Dialog
+                   | Qt::WindowTitleHint
+                   | Qt::WindowSystemMenuHint
+                   | Qt::WindowCloseButtonHint
+                   | Qt::MSWindowsFixedSizeDialogHint);
+    setWindowModality(Qt::ApplicationModal);
     setFixedSize(420, 276);
     setObjectName(QStringLiteral("subscriptionWidget"));
     setAttribute(Qt::WA_StyledBackground, true);
@@ -411,14 +447,45 @@ SubscriptionWidget::SubscriptionWidget(GlobalModel* app, QWidget* parent)
     updateSubscriptionState();
 }
 
+void SubscriptionWidget::startPurchase(QWidget* parent, SubscriptionUiSource source) {
+    currentSource_ = source;
+    beginPurchase();
+    showAsModal(parent);
+}
+
+void SubscriptionWidget::showPurchasePrompt(QWidget* parent, SubscriptionUiSource source) {
+    currentSource_ = source;
+    stopPaymentPolling("purchase_prompt_requested");
+    purchasePromptPage_->setSubscriptionType(
+        app_->subscriptionController()->subscriptionType());
+    showPage(purchasePromptPage_, "PurchasePrompt", "purchase_prompt_requested");
+    showAsModal(parent);
+}
+
+void SubscriptionWidget::showAsModal(QWidget* parent) {
+    if (parent != nullptr) {
+        winId();
+        if (auto* window = windowHandle(); window != nullptr && parent->windowHandle() != nullptr) {
+            window->setTransientParent(parent->windowHandle());
+        }
+        const QRect parentRect = parent->frameGeometry();
+        move(parentRect.x() + (parentRect.width() - width()) / 2,
+             parentRect.y() + (parentRect.height() - height()) / 2);
+    } else if (auto* screen = QGuiApplication::primaryScreen(); screen != nullptr) {
+        const QRect screenRect = screen->availableGeometry();
+        move(screenRect.x() + (screenRect.width() - width()) / 2,
+             screenRect.y() + (screenRect.height() - height()) / 2);
+    }
+
+    show();
+    raise();
+    activateWindow();
+}
+
 void SubscriptionWidget::beginPurchase() {
-    const SubscriptionPurchaseIntent purchaseIntent =
-        app_->subscriptionController()->subscriptionType() == Expired
-            ? SubscriptionPurchaseIntent::Renew
-            : SubscriptionPurchaseIntent::Subscribe;
     reportSubscriptionUiAction(app_, SubscriptionUiAction::PurchaseClick,
-                               SubscriptionUiSource::AccessOverlay,
-                               purchaseIntent);
+                               currentSource_,
+                               SubscriptionPurchaseIntent::Subscribe);
     app_->subscriptionController()->openPurchasePage();
     showPage(paymentPendingPage_, "PaymentPending", "purchase_requested");
     startPaymentPolling(kPaymentPendingTimeoutMs, "purchase_requested");
@@ -427,7 +494,7 @@ void SubscriptionWidget::beginPurchase() {
 
 void SubscriptionWidget::confirmPaymentCompleted() {
     reportSubscriptionUiAction(app_, SubscriptionUiAction::PaymentCompletedClick,
-                               SubscriptionUiSource::AccessOverlay);
+                               currentSource_);
     showPage(checkingPage_, "Checking", "user_reported_payment_completed");
     startPaymentPolling(kPaymentCheckingTimeoutMs,
                         "user_reported_payment_completed");
@@ -437,7 +504,7 @@ void SubscriptionWidget::confirmPaymentCompleted() {
 
 void SubscriptionWidget::retryChecking() {
     reportSubscriptionUiAction(app_, SubscriptionUiAction::CheckRetryClick,
-                               SubscriptionUiSource::AccessOverlay);
+                               currentSource_);
     showPage(checkingPage_, "Checking", "retry_requested");
     startPaymentPolling(kPaymentCheckingTimeoutMs, "retry_requested");
     app_->subscriptionController()->refresh();
@@ -445,7 +512,7 @@ void SubscriptionWidget::retryChecking() {
 
 void SubscriptionWidget::backToPaymentPending() {
     reportSubscriptionUiAction(app_, SubscriptionUiAction::CheckBackClick,
-                               SubscriptionUiSource::AccessOverlay);
+                               currentSource_);
     showPage(paymentPendingPage_, "PaymentPending", "back_requested");
     startPaymentPolling(kPaymentPendingTimeoutMs, "back_requested");
 }
@@ -514,17 +581,27 @@ void SubscriptionWidget::onPaymentTimeout() {
 }
 
 void SubscriptionWidget::updateSubscriptionState() {
-    const SubscriptionType type = app_->subscriptionController()->subscriptionType();
+    const auto* controller = app_->subscriptionController();
+    const SubscriptionType type = controller->subscriptionType();
+    const bool paid = isPaidVip(type);
     LogInfo << "SubscriptionWidget: subscription state updated type="
             << subscriptionTypeLogName(type)
-            << " confirmed=" << isConfirmedSubscription(type) << logEnd;
-    if (isConfirmedSubscription(type)) {
-        stopPaymentPolling("subscription_confirmed");
-        showPage(purchasePromptPage_, "PurchasePrompt", "subscription_confirmed");
+            << " paid=" << paid << logEnd;
+    if (controller->uid().empty()) {
+        stopPaymentPolling("logged_out");
+        showPage(purchasePromptPage_, "PurchasePrompt", "logged_out");
+        if (isVisible()) {
+            hide();
+        }
         return;
     }
 
-    if (type != NotSubscribed && type != Expired) {
+    if (paid) {
+        stopPaymentPolling("subscription_confirmed");
+        showPage(purchasePromptPage_, "PurchasePrompt", "subscription_confirmed");
+        if (isVisible()) {
+            hide();
+        }
         return;
     }
 

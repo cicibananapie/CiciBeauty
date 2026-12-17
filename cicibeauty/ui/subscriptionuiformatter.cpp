@@ -13,35 +13,20 @@ namespace SubscriptionUi {
 
 QString membershipTypeName(SubscriptionType type) {
     switch (type) {
-    case Trial:
+    case SubscriptionType::FreeTrial:
+    case SubscriptionType::WatermarkTrial:
         return QObject::tr("Trial");
-    case Monthly:
-    case OneMonth:
-        return QObject::tr("Monthly");
-    case Yearly:
-    case OneYear:
-        return QObject::tr("Yearly");
-    default:
-        return QObject::tr("VIP");
-    }
-}
-
-QString membershipTypeName(SubscriptionType2 type) {
-    switch (type) {
-    case SubscriptionType2::FreeTrial:
-    case SubscriptionType2::WatermarkTrial:
-        return QObject::tr("Trial");
-    case SubscriptionType2::DailyFree:
-    case SubscriptionType2::DailyFreeExhausted:
+    case SubscriptionType::DailyFree:
+    case SubscriptionType::DailyFreeExhausted:
         return QObject::tr("Free");
-    case SubscriptionType2::Monthly:
-    case SubscriptionType2::OneMonth:
+    case SubscriptionType::Monthly:
+    case SubscriptionType::OneMonth:
         return QObject::tr("Monthly");
-    case SubscriptionType2::Yearly:
-    case SubscriptionType2::OneYear:
+    case SubscriptionType::Yearly:
+    case SubscriptionType::OneYear:
         return QObject::tr("Yearly");
-    case SubscriptionType2::None:
-    case SubscriptionType2::Temporary:
+    case SubscriptionType::None:
+    case SubscriptionType::Temporary:
         return QObject::tr("VIP");
     }
     return QObject::tr("VIP");
@@ -54,10 +39,6 @@ QString expirationDate(std::chrono::system_clock::time_point expireTime) {
         .toLocalTime()
         .date()
         .toString(Qt::ISODate);
-}
-
-QString expirationDate(const SubscriptionInfo& info) {
-    return expirationDate(info.expireTime_);
 }
 
 }

@@ -23,7 +23,6 @@ public:
 
     void setAccount(const QString& avatarUrl, const QString& displayName);
     void clearAccount();
-    int maximumInteractiveHeight() const;
 
 signals:
     void loginRequested();

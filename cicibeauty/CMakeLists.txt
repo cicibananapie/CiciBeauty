@@ -100,8 +100,6 @@ set(uicontroller_FILES
         ui/avatarimagewidget.cpp
         ui/accountentrywidget.h
         ui/accountentrywidget.cpp
-        ui/settingaccessoverlay.h
-        ui/settingaccessoverlay.cpp
         ui/tipswidget.h
         ui/tipswidget.cpp
         ui/toastplatform.h
@@ -584,7 +582,7 @@ if(CICI_BUILD_TESTS)
     else()
         target_link_libraries(toast_ui_tests PRIVATE Qt5::Widgets)
     endif()
-    target_link_libraries(toast_ui_tests PRIVATE cicibase ciciglobal_pch)
+    target_link_libraries(toast_ui_tests PRIVATE cicibase ciciprotocol ciciglobal_pch)
     if(CICI_OS_MACOS)
         target_link_libraries(toast_ui_tests PRIVATE "-framework Cocoa" "-framework CoreGraphics")
     elseif(CICI_OS_WINDOWS)
@@ -661,7 +659,7 @@ if(CICI_BUILD_TESTS)
         else()
             target_link_libraries(toast_obs_test PRIVATE Qt5::Core Qt5::Gui Qt5::Widgets)
         endif()
-        target_link_libraries(toast_obs_test PRIVATE ciciglobal_pch)
+        target_link_libraries(toast_obs_test PRIVATE ciciprotocol ciciglobal_pch)
         if(CICI_OS_MACOS)
             set(MACOSX_BUNDLE_EXECUTABLE_NAME "toast_obs_test")
             set(MACOSX_BUNDLE_BUNDLE_NAME "toast_obs_test")

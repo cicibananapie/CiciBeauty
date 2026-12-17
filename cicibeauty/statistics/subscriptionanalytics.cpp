@@ -32,10 +32,12 @@ const char8_t* actionName(SubscriptionUiAction action) {
 
 const char8_t* sourceName(SubscriptionUiSource source) {
     switch (source) {
-        case SubscriptionUiSource::AccessOverlay:
-            return u8"access_overlay";
         case SubscriptionUiSource::ExpirationTip:
             return u8"expiration_tip";
+        case SubscriptionUiSource::EffectIntercept:
+            return u8"effect_intercept";
+        case SubscriptionUiSource::FloatingToast:
+            return u8"floating_toast";
     }
 
     assert(false);
@@ -48,8 +50,6 @@ const char8_t* purchaseIntentName(SubscriptionPurchaseIntent purchaseIntent) {
             return nullptr;
         case SubscriptionPurchaseIntent::Subscribe:
             return u8"subscribe";
-        case SubscriptionPurchaseIntent::Renew:
-            return u8"renew";
     }
 
     assert(false);

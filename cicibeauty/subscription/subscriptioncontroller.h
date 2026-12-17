@@ -4,7 +4,10 @@
 
 #pragma once
 
+#include <chrono>
+
 #include <QObject>
+#include <QTimer>
 
 #include "protocol/account.h"
 #include "../lumaclient.h"
@@ -22,44 +25,24 @@ public:
     const std::u8string& uid() const {
         return status_.uid;
     }
-    bool isVip() const {
-        return status_.isVip;
-    }
     SubscriptionType subscriptionType() const {
         return status_.type;
-    }
-    SubscriptionType2 subscriptionType2() const {
-        switch (status_.type) {
-        case NotSubscribed:
-            return SubscriptionType2::None;
-        case Temporary:
-            return SubscriptionType2::Temporary;
-        case Trial:
-            return SubscriptionType2::FreeTrial;
-        case Monthly:
-            return SubscriptionType2::Monthly;
-        case OneMonth:
-            return SubscriptionType2::OneMonth;
-        case Yearly:
-            return SubscriptionType2::Yearly;
-        case OneYear:
-            return SubscriptionType2::OneYear;
-        case Expired:
-            return SubscriptionType2::DailyFreeExhausted;
-        }
-        return SubscriptionType2::None;
     }
     uint32_t howManyDaysBeforeExpire() const {
         return status_.daysBeforeExpire;
     }
     std::chrono::system_clock::time_point expireTime() const {
-        return status_.info.expireTime_;
+        return status_.expireTime;
     }
     uint32_t dailyRemainingSeconds() const {
-        return 0;
-    }
-    SubscriptionInfo subscriptionInfo() const {
-        return status_.info;
+        if (status_.type != SubscriptionType::DailyFree ||
+            dailyFreeEndTime_ == std::chrono::steady_clock::time_point{}) {
+            return 0;
+        }
+        const auto remMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               dailyFreeEndTime_ - std::chrono::steady_clock::now())
+                               .count();
+        return remMs > 0 ? static_cast<uint32_t>((remMs + 999) / 1000) : 0;
     }
 
 signals:
@@ -68,7 +51,13 @@ signals:
     void aboutToExpire(SubscriptionType curType, uint32_t howManyDaysBeforeExpire);
 
 private:
+    void applyStatus(SubscriptionStatus status);
+    void scheduleDailyCountdown();
+
+private:
     GlobalModel* app_;
-  LumaRequestScope requests_;
-  SubscriptionStatus status_;
+    LumaRequestScope requests_;
+    SubscriptionStatus status_;
+    QTimer dailyCountdownTimer_;
+    std::chrono::steady_clock::time_point dailyFreeEndTime_{};
 };

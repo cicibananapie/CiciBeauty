@@ -33,7 +33,6 @@ class KeyingSettingController;
 class LensEffectsController;
 class MakeupSettingController;
 class SpecialEffectsAssetsController;
-class SettingAccessOverlay;
 class SubscriptionTipWidget;
 
 struct SettingTarget {
@@ -82,7 +81,7 @@ private:
     
 private:
     void updateAccessOverlay();
-    void updateAccessOverlayGeometry(bool allowAccountAccess);
+    void updateAccessOverlayGeometry();
     void showFeedback();
     void resetState(bool resetChildren);
     void refreshSourceCombo();
@@ -118,7 +117,7 @@ private slots:
     void onLogouted();
     
 private:
-    SettingAccessOverlay* accessOverlay_ = nullptr;
+    QWidget* accessOverlay_ = nullptr;
     SubscriptionTipWidget* subscriptionTipWidget_ = nullptr;
     AIEffectController* aiEffect_ = nullptr;
     BasicSettingController* basicSetting_ = nullptr;
