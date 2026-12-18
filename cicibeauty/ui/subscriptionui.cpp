@@ -196,6 +196,8 @@ void SubscriptionTipWidget::updateSubscriptionState() {
     switch (type) {
     case SubscriptionType::None:
     case SubscriptionType::Temporary:
+    case SubscriptionType::Monthly:
+    case SubscriptionType::Yearly:
         hide();
         return;
     case SubscriptionType::FreeTrial:
@@ -238,9 +240,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
         closeButton_->hide();
         show();
         return;
-    case SubscriptionType::Monthly:
     case SubscriptionType::OneMonth:
-    case SubscriptionType::Yearly:
     case SubscriptionType::OneYear: {
         if (days == 0 || days > 7) {
             hide();
