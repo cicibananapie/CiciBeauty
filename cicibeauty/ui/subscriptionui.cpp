@@ -4,6 +4,8 @@
 
 #include "subscriptionui.h"
 
+#include <algorithm>
+
 #include <QGuiApplication>
 #include <QLabel>
 #include <QPushButton>
@@ -463,21 +465,51 @@ void SubscriptionWidget::showPurchasePrompt(QWidget* parent, SubscriptionUiSourc
 }
 
 void SubscriptionWidget::showAsModal(QWidget* parent) {
-    if (parent != nullptr) {
-        winId();
-        if (auto* window = windowHandle(); window != nullptr && parent->windowHandle() != nullptr) {
-            window->setTransientParent(parent->windowHandle());
+    QWidget* host = parent != nullptr ? parent->window() : nullptr;
+    QScreen* targetScreen = nullptr;
+    if (host != nullptr) {
+        targetScreen = host->screen();
+        if (targetScreen == nullptr && host->windowHandle() != nullptr) {
+            targetScreen = host->windowHandle()->screen();
         }
-        const QRect parentRect = parent->frameGeometry();
-        move(parentRect.x() + (parentRect.width() - width()) / 2,
-             parentRect.y() + (parentRect.height() - height()) / 2);
-    } else if (auto* screen = QGuiApplication::primaryScreen(); screen != nullptr) {
-        const QRect screenRect = screen->availableGeometry();
-        move(screenRect.x() + (screenRect.width() - width()) / 2,
-             screenRect.y() + (screenRect.height() - height()) / 2);
+    }
+    if (targetScreen == nullptr) {
+        targetScreen = QGuiApplication::primaryScreen();
     }
 
+    winId();
+    if (auto* window = windowHandle(); window != nullptr) {
+        if (targetScreen != nullptr) {
+            window->setScreen(targetScreen);
+        }
+        if (host != nullptr && host->windowHandle() != nullptr) {
+            window->setTransientParent(host->windowHandle());
+        }
+    }
+
+    const QSize popupSize = size().isEmpty() ? sizeHint() : size();
+    QRect anchorRect;
+    if (host != nullptr && host->isVisible() && !host->isMinimized()) {
+        anchorRect = host->frameGeometry();
+    } else if (targetScreen != nullptr) {
+        anchorRect = targetScreen->availableGeometry();
+    }
+
+    QPoint targetPos(anchorRect.x() + (anchorRect.width() - popupSize.width()) / 2,
+                     anchorRect.y() + (anchorRect.height() - popupSize.height()) / 2);
+    if (targetScreen != nullptr) {
+        const QRect bounds = targetScreen->availableGeometry();
+        const int maxX = (std::max)(bounds.left(), bounds.right() - popupSize.width() + 1);
+        const int maxY = (std::max)(bounds.top(), bounds.bottom() - popupSize.height() + 1);
+        targetPos.setX(std::clamp(targetPos.x(), bounds.left(), maxX));
+        targetPos.setY(std::clamp(targetPos.y(), bounds.top(), maxY));
+    }
+
+    move(targetPos);
     show();
+    if (pos() != targetPos) {
+        move(targetPos);
+    }
     raise();
     activateWindow();
 }
