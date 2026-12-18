@@ -25,12 +25,22 @@ constexpr int kBrandSpacing = 4;
 constexpr int kStatusSpacing = 7;
 constexpr int kBrandIconSize = 16;
 constexpr int kMinimumButtonWidth = 112;
-constexpr int kMaximumButtonWidth = 168;
+constexpr int kMaximumButtonWidth = 228;
 constexpr int kMinimumButtonHeight = 22;
-constexpr int kMaximumStatusWidth = 106;
+constexpr int kMaximumStatusWidth = 144;
 constexpr int kStatusHorizontalMargin = 8;
 constexpr int kStatusHeight = 20;
 constexpr int kCornerRadius = 5;
+
+int statusAreaWidthForLabel(const QLabel* label) {
+    if (label == nullptr || label->text().isEmpty()) {
+        return 0;
+    }
+    const int textWidth = (std::max)(
+        label->sizeHint().width(),
+        label->fontMetrics().horizontalAdvance(label->text()));
+    return (std::min)(textWidth + 2 * kStatusHorizontalMargin + 4, kMaximumStatusWidth);
+}
 
 } // namespace
 
@@ -123,18 +133,22 @@ void ContextBarEntryButton::setStatus(const QString& text, const StatusColors& c
     statusColors_ = colors;
     if (text.isEmpty()) {
         statusLabel_->clear();
-        statusContainer_->setMaximumWidth(0);
+        statusContainer_->setFixedWidth(0);
         statusContainer_->hide();
     }
     else {
         statusLabel_->setText(text);
-        statusContainer_->setMaximumWidth(kMaximumStatusWidth);
-        statusContainer_->show();
     }
     setAccessibleName(text.isEmpty()
         ? brandLabel_->text()
         : QStringLiteral("%1, %2").arg(brandLabel_->text(), text));
     updateStatusColor();
+    if (!text.isEmpty()) {
+        statusLabel_->ensurePolished();
+        statusContainer_->setFixedWidth(statusAreaWidthForLabel(statusLabel_));
+        statusContainer_->show();
+    }
+    statusContainer_->updateGeometry();
     updateGeometry();
     update();
 }
@@ -159,11 +173,7 @@ QSize ContextBarEntryButton::sizeHint() const {
     const int brandWidth = brandLabel_->sizeHint().width();
     int contentWidth = kBrandIconSize + kBrandSpacing + brandWidth;
     if (!statusLabel_->text().isEmpty()) {
-        const int statusWidth = QFontMetrics(statusLabel_->font())
-            .horizontalAdvance(statusLabel_->text());
-        const int statusAreaWidth = statusWidth + 2 * kStatusHorizontalMargin;
-        contentWidth += kStatusSpacing
-            + (std::min)(statusAreaWidth, kMaximumStatusWidth);
+        contentWidth += kStatusSpacing + statusAreaWidthForLabel(statusLabel_);
     }
 
     const int width = (std::min)(contentWidth + 2 * kHorizontalMargin,

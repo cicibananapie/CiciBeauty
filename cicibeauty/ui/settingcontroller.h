@@ -62,6 +62,7 @@ public:
                                    const nlohmann::json& favorites,
                                    std::function<void(bool)> complete);
     void onCiciFilterChanged(const std::u8string& sourceUuid);
+    void prepareForExit();
     void navigateToRoute(const CiciRoute::FeatureRoute& route);
     void confirmEffectActivation(QWidget* owner, uint64_t effectId,
                                  std::function<void(bool)> complete) override;
@@ -145,4 +146,5 @@ private:
     bool effectActivationPending_ = false;
     bool settingsReplacementPending_ = false;
     bool uiCreated_ = false;
+    bool exiting_ = false;
 };

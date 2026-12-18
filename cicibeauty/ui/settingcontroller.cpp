@@ -1199,7 +1199,16 @@ void SettingController::handleObsSourceListSignal(void *data, calldata_t *cd) {
 
 }
 
+void SettingController::prepareForExit() {
+    exiting_ = true;
+    disconnectObsSignals();
+    close();
+}
+
 void SettingController::onObsSourceListChanged() {
+    if (exiting_) {
+        return;
+    }
     const std::u8string oldSourceUuid = selectedSourceUuid();
 
     refreshSourceCombo();
@@ -1214,6 +1223,9 @@ void SettingController::onObsSourceListChanged() {
 }
 
 void SettingController::onCiciFilterChanged(const std::u8string& sourceUuid) {
+    if (exiting_) {
+        return;
+    }
     if (sourceUuid != selectedSourceUuid()) {
         return;
     }
@@ -1435,7 +1447,9 @@ void SettingController::resetState(bool resetChildren) {
 }
 
 void SettingController::json2Me(const nlohmann::json& j) {
-    assert(!selectedCiciFilterUuid().empty());
+    if (selectedCiciFilterUuid().empty()) {
+        return;
+    }
     const auto empty = nlohmann::json::object();
     const auto& source = j.is_object() ? j : empty;
 

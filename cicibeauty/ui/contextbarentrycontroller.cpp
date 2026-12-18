@@ -232,7 +232,7 @@ void ContextBarEntryController::updateStatus(ContextBarEntryButton* button) cons
             tone = Tone::Confirming;
             break;
         case SubscriptionType::FreeTrial:
-            statusText = QObject::tr("Trial · %1 days")
+            statusText = QObject::tr("Trial · %1d")
                 .arg(subscriptionController_->howManyDaysBeforeExpire());
             tooltip = QObject::tr("%1 membership, expires %2")
                 .arg(SubscriptionUi::membershipTypeName(type),
@@ -240,7 +240,7 @@ void ContextBarEntryController::updateStatus(ContextBarEntryButton* button) cons
             tone = Tone::Trial;
             break;
         case SubscriptionType::WatermarkTrial:
-            statusText = QObject::tr("Trial · %1 days")
+            statusText = QObject::tr("Watermark · %1d")
                 .arg(subscriptionController_->howManyDaysBeforeExpire());
             tooltip = QObject::tr("Trial (watermark), expires %1")
                 .arg(SubscriptionUi::expirationDate(subscriptionController_->expireTime()));
@@ -249,7 +249,7 @@ void ContextBarEntryController::updateStatus(ContextBarEntryButton* button) cons
         case SubscriptionType::DailyFree: {
             const uint32_t remainingSec = subscriptionController_->dailyRemainingSeconds();
             const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
-            statusText = QObject::tr("Free · %1 min").arg(remainingMin);
+            statusText = QObject::tr("Free · %1m").arg(remainingMin);
             tooltip = QObject::tr("Daily free · %1 min left").arg(remainingMin);
             tone = Tone::Trial;
             break;

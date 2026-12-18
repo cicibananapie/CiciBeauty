@@ -1442,6 +1442,9 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
         if (event == OBS_FRONTEND_EVENT_EXIT) {
             stopRemovedSourceGuard();
             lumaStopRequested_ = true;
+            if (settingWidget_ != nullptr) {
+                settingWidget_->prepareForExit();
+            }
         }
         for (const auto& instance : filters_) {
             instance->obsInfo()->disconnectSceneBinding();
