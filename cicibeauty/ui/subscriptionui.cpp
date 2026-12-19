@@ -135,18 +135,25 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
         "}"));
 
     closeButton_ = new QPushButton(QStringLiteral("\u00d7"), this);
+    closeButton_->setObjectName(QStringLiteral("subscriptionTipCloseButton"));
     closeButton_->setToolTip(tr("Close"));
+    closeButton_->setFocusPolicy(Qt::NoFocus);
     closeButton_->setCursor(Qt::PointingHandCursor);
     closeButton_->setFixedSize(28, 28);
     closeButton_->setStyleSheet(QStringLiteral(
-        "QPushButton {"
+        "QPushButton#subscriptionTipCloseButton {"
         "  color: #B8BEC9;"
         "  background-color: transparent;"
         "  border: none;"
+        "  border-radius: 4px;"
         "  font-size: 18px;"
+        "  padding: 0px;"
+        "  min-width: 0px;"
+        "  min-height: 0px;"
         "}"
-        "QPushButton:hover {"
+        "QPushButton#subscriptionTipCloseButton:hover {"
         "  color: #FFFFFF;"
+        "  background-color: rgba(255, 255, 255, 26);"
         "}"));
 
     auto* layout = new QHBoxLayout(this);
