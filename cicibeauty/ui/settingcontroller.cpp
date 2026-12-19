@@ -36,6 +36,7 @@
 #include "accountentrywidget.h"
 #include "commonui.h"
 #include "settingcontroller.h"
+#include "settingpatchpolicy.h"
 #include "subscriptionui.h"
 
 #include "hptimer.h"
@@ -123,45 +124,6 @@ int settingPageFromRouteSegment(std::u8string_view segment) {
         return PageImportExport;
     }
     return -1;
-}
-
-bool isBrowseOrDisableOperation(const nlohmann::json& op) {
-    if (!op.is_object() || !op.contains("op") || !op["op"].is_string() ||
-        !op.contains("path") || !op["path"].is_string()) {
-        return false;
-    }
-
-    const std::string& path = op["path"].get_ref<const std::string&>();
-    if (op["op"] == "remove" ||
-        path == "/selected" || path == "/filters/selectedTab" || path == "/makeup/selected" ||
-        path == "/lensEffects/selected" || path == "/lensEffects/shotAtmosphere/selectedTab" ||
-        path == "/spEffects/selected" || path == "/aiEffects/selected") {
-        return true;
-    }
-
-    if (!op.contains("value")) {
-        return false;
-    }
-    const auto& value = op["value"];
-    if (value.is_boolean() && !value.get<bool>()) {
-        return true;
-    }
-    if ((value.is_number_unsigned() && value.get<uint64_t>() == 0) ||
-        (value.is_number_integer() && value.get<int64_t>() == 0)) {
-        return path == "/keying/mode" || path == "/lensEffects/basicLens/selectedSplit" ||
-               (path != "/beauty/selected" && path != "/bodyShaping/selected" &&
-                path.ends_with("/selected"));
-    }
-    return false;
-}
-
-bool shouldPromptPurchaseForPatch(const nlohmann::json& patch) {
-    if (!patch.is_array()) {
-        return !isBrowseOrDisableOperation(patch);
-    }
-    return std::any_of(patch.begin(), patch.end(), [](const nlohmann::json& op) {
-        return !isBrowseOrDisableOperation(op);
-    });
 }
 
 void reportSettingsTabClick(GlobalModel* app_, int row) {
@@ -739,7 +701,7 @@ void SettingController::applySettingPatch(const nlohmann::json& patch) {
     model->applySettingPatch(patch);
 
     if (!canUseEffects(app_->subscriptionController()->subscriptionType()) &&
-        shouldPromptPurchaseForPatch(patch)) {
+        CiciSettingPolicy::shouldPromptPurchaseForPatch(patch)) {
         app_->showSubscriptionPurchasePrompt(this, SubscriptionUiSource::EffectIntercept);
     }
 }

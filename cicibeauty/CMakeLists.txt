@@ -528,6 +528,19 @@ if(CICI_BUILD_TESTS)
     add_test(NAME featurerouter_tests COMMAND featurerouter_tests)
     set_tests_properties(featurerouter_tests PROPERTIES TIMEOUT 30)
 
+    add_executable(settingpatchpolicy_tests
+        tests/settingpatchpolicy_tests.cpp
+        ui/settingpatchpolicy.h
+    )
+    target_include_directories(settingpatchpolicy_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${3RD_DIR}/include
+    )
+    target_link_libraries(settingpatchpolicy_tests PRIVATE ciciglobal_pch)
+    cici_apply_debug_symbol_policy(settingpatchpolicy_tests)
+    add_test(NAME settingpatchpolicy_tests COMMAND settingpatchpolicy_tests)
+    set_tests_properties(settingpatchpolicy_tests PROPERTIES TIMEOUT 30)
+
     add_executable(updatenotice_ui_tests
         tests/updatenotice_ui_tests.cpp
         update/updateui.cpp

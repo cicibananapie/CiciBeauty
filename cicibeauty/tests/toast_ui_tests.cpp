@@ -723,6 +723,131 @@ void testControllerDismissClearsActiveAndPending() {
     h.controller->dismiss(false);
 }
 
+void testControllerSyncSubscriptionStatus() {
+    ControllerTestHarness h;
+
+    auto activeTitle = [&]() -> QString {
+        auto* toast = ToastControllerTestAccess::activeToast(*h.controller);
+        if (toast == nullptr) {
+            return {};
+        }
+        auto* label = findLabelByObjectName(*toast, QStringLiteral("toastTitleLabel"));
+        return label != nullptr ? label->text() : QString();
+    };
+
+    auto makeStatus = [](const char8_t* uid,
+                         SubscriptionType type,
+                         uint32_t daysBeforeExpire = 0,
+                         uint32_t dailyRemainingSeconds = 0) {
+        SubscriptionStatus status;
+        status.uid = uid;
+        status.type = type;
+        status.daysBeforeExpire = daysBeforeExpire;
+        status.dailyRemainingSeconds = dailyRemainingSeconds;
+        return status;
+    };
+
+    int upgradeClicks = 0;
+    auto onUpgrade = [&]() { ++upgradeClicks; };
+
+    // 1. Empty UID never shows a toast.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    // 2. FreeTrial > 1 day shows no toast; days == 1 shows Stage 1 ending toast once.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::FreeTrial, 3, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::FreeTrial, 1, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Free Trial Ending Soon"));
+
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    // Repeating FreeTrial day 1 must be deduplicated.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::FreeTrial, 1, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    // 3. WatermarkTrial shows once and deduplicates.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::WatermarkTrial, 3, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Watermark Trial Active"));
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::WatermarkTrial, 2, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    // 4. DailyFree (> 120s) shows "Daily Free Mode" and wires onUpgrade action.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Mode"));
+    if (auto* toast = ToastControllerTestAccess::activeToast(*h.controller); toast != nullptr) {
+        auto* actionBtn = findButtonByObjectName(*toast, QStringLiteral("toastActionButton"));
+        CHECK(actionBtn != nullptr && actionBtn->text() == QStringLiteral("Upgrade Now"));
+        if (actionBtn != nullptr) {
+            actionBtn->click();
+        }
+    }
+    CHECK(waitUntil([&]() { return ToastControllerTestAccess::activeToast(*h.controller) == nullptr; }, 1000));
+    CHECK(upgradeClicks == 1);
+
+    // 5. DailyFree (<= 120s) shows "2 Minutes Left Today" once and deduplicates.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 120), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("2 Minutes Left Today"));
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 60), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    // 6. DailyFreeExhausted shows urgent toast once.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFreeExhausted, 0, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Time Used Up"));
+
+    // 7. Upgrading to paid VIP dismisses active toast and resets dedup mask.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::Monthly, 30, 0), onUpgrade);
+    CHECK(waitUntil([&]() { return ToastControllerTestAccess::activeToast(*h.controller) == nullptr; }, 1000));
+
+    // After VIP reset, entering DailyFree again shows "Daily Free Mode".
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Mode"));
+
+    // 8. Switching UID dismisses current toast and resets dedup mask for the new user.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-b", SubscriptionType::FreeTrial, 1, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Free Trial Ending Soon"));
+
+    // Logging out (empty UID) dismisses active toast.
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"", SubscriptionType::None, 0, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -748,6 +873,7 @@ int main(int argc, char* argv[]) {
     testControllerPendingDeferOverwriteAndFlushOnFullscreenExit();
     testControllerDynamicModeSwitchingAndFullscreenGuard();
     testControllerDismissClearsActiveAndPending();
+    testControllerSyncSubscriptionStatus();
 
     if (gFailures != 0) {
         std::cerr << "toast_ui_tests FAILED (" << gFailures << " failures)" << std::endl;
