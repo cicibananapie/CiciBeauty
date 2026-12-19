@@ -824,6 +824,56 @@ void testControllerSyncSubscriptionStatus() {
     QApplication::processEvents();
     CHECK(activeTitle() == QStringLiteral("Daily Free Time Used Up"));
 
+    // 6b. Overnight rollover from DailyFreeExhausted resets Stage 3 dedup bits.
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Mode"));
+
+    // 6c. Same-day partial usage (5 min left -> 300s) stays deduplicated,
+    //     while overnight quota jump back to 600s resets Stage 3 dedup bits.
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 300), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Mode"));
+
+    // 6d. <= 2 min warning fires once, 1-min tick stays deduplicated,
+    //     and overnight jump back to 600s resets Stage 3 dedup bits.
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 120), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("2 Minutes Left Today"));
+
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 60), onUpgrade);
+    QApplication::processEvents();
+    CHECK(ToastControllerTestAccess::activeToast(*h.controller) == nullptr);
+
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFree, 0, 600), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Mode"));
+
+    h.controller->dismiss(false);
+    QApplication::processEvents();
+    h.controller->syncSubscriptionStatus(
+        makeStatus(u8"user-a", SubscriptionType::DailyFreeExhausted, 0, 0), onUpgrade);
+    QApplication::processEvents();
+    CHECK(activeTitle() == QStringLiteral("Daily Free Time Used Up"));
+
     // 7. Upgrading to paid VIP dismisses active toast and resets dedup mask.
     h.controller->syncSubscriptionStatus(
         makeStatus(u8"user-a", SubscriptionType::Monthly, 30, 0), onUpgrade);

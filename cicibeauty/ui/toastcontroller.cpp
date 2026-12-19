@@ -109,6 +109,7 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
     if (status.uid != lastSubscriptionUid_) {
         lastSubscriptionUid_ = status.uid;
         shownSubscriptionToastMask_ = 0;
+        lastDailyRemainingSeconds_ = 0;
         dismiss(false);
     }
     if (status.uid.empty()) {
@@ -117,6 +118,7 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
 
     if (isPaidVip(status.type)) {
         shownSubscriptionToastMask_ = 0;
+        lastDailyRemainingSeconds_ = 0;
         dismiss(true);
         return;
     }
@@ -148,7 +150,20 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
             : tr("%1 days left in your watermark trial. Upgrade to remove the watermark.")
                   .arg(status.daysBeforeExpire);
     } else if (status.type == SubscriptionType::DailyFree) {
-        shownSubscriptionToastMask_ &= static_cast<uint8_t>(~BitStage3Exhausted);
+        constexpr uint8_t kStage3Bits =
+            BitStage3Start | BitStage3TwoMin | BitStage3Exhausted;
+        // Within the same day, dailyRemainingSeconds only decreases. A jump back up
+        // (or returning from DailyFreeExhausted) means the daily quota rolled over to
+        // a new day in the same OBS session, so clear all Stage 3 dedup bits.
+        const bool rolledOverFromExhausted =
+            (shownSubscriptionToastMask_ & BitStage3Exhausted) != 0;
+        const bool quotaIncreased =
+            lastDailyRemainingSeconds_ > 0 &&
+            status.dailyRemainingSeconds > lastDailyRemainingSeconds_;
+        if (rolledOverFromExhausted || quotaIncreased) {
+            shownSubscriptionToastMask_ &= static_cast<uint8_t>(~kStage3Bits);
+        }
+        lastDailyRemainingSeconds_ = status.dailyRemainingSeconds;
         if (status.dailyRemainingSeconds > 0 && status.dailyRemainingSeconds <= 120) {
             bit = BitStage3TwoMin;
             req.tone = ToastTone::Warning;
@@ -166,6 +181,7 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
                               .arg(remMin);
         }
     } else if (status.type == SubscriptionType::DailyFreeExhausted) {
+        lastDailyRemainingSeconds_ = 0;
         bit = BitStage3Exhausted;
         req.tone = ToastTone::Urgent;
         req.autoHideMs = 10000;

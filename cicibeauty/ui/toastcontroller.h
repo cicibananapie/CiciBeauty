@@ -104,6 +104,9 @@ private:
     bool pendingAlreadyShown_ = false;
     std::u8string lastSubscriptionUid_;
     uint8_t shownSubscriptionToastMask_ = 0;
+    // Last observed Stage 3 (DailyFree) remaining seconds for detecting
+    // same-process overnight quota resets (remaining seconds jumping back up).
+    uint32_t lastDailyRemainingSeconds_ = 0;
     std::optional<ToastAnchorMode> pendingLastMode_;
     QTimer* desktopGuardTimer_ = nullptr;
     bool repositioningToast_ = false;
