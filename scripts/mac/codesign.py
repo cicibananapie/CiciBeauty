@@ -123,7 +123,6 @@ def codesign_bundle(bundle, identity, *, hardened_runtime=True, timestamp=True):
         f"{bundle}/Contents/Helpers/ciciluma",
         #f"{bundle}/Contents/Frameworks/libinner.dylib",
         #f"{bundle}/Contents/Frameworks/libmain.dylib",
-        f"{bundle}/Contents/Frameworks/libomp.dylib",
         f"{bundle}/Contents/Frameworks/libjpeg.8.dylib",
         f"{bundle}/Contents/Frameworks/libcrypto.3.dylib",
         f"{bundle}/Contents/Frameworks/libcurl.4.dylib",
