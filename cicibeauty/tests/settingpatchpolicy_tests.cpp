@@ -38,6 +38,7 @@ void testBrowseAndDisableOperationsDoNotPrompt() {
         {{"op", "replace"}, {"path", "/lensEffects/basicLens/selectedSplit"}, {"value", 0}},
         {{"op", "replace"}, {"path", "/filters/selected"}, {"value", 0}},
         {{"op", "replace"}, {"path", "/makeup/lipstick/selected"}, {"value", 0}},
+        {{"op", "replace"}, {"path", "/keying/naturalKeying/blendSmoothEnabled"}, {"value", false}},
     });
 
     for (const auto& op : allowedOps) {
@@ -60,6 +61,9 @@ void testEffectActivationAndSliderOperationsPrompt() {
         {{"op", "replace"}, {"path", "/bodyShaping/selected"}, {"value", 0}},
         {{"op", "replace"}, {"path", "/filters/selected"}, {"value", 100001}},
         {{"op", "replace"}, {"path", "/keying/mode"}, {"value", 1}},
+        {{"op", "replace"}, {"path", "/keying/mode"}, {"value", 2}},
+        {{"op", "add"}, {"path", "/keying/naturalKeying/backgroundBlur"}, {"value", 40}},
+        {{"op", "add"}, {"path", "/keying/naturalKeying/bkFile"}, {"value", "/tmp/bg.png"}},
         {{"op", "replace"}, {"path", "/lensEffects/basicLens/selectedSplit"}, {"value", 2}},
         // Malformed operations fail closed (prompt purchase).
         nlohmann::json::object(),

@@ -886,38 +886,87 @@ Qt: %4</translation>
     </message>
     <message>
         <location filename="../keyingsettingcontroller.cpp" line="1369"/>
-        <source>Natural scene segment (Coming soon)</source>
-        <translation>Natural scene segment (Coming soon)</translation>
+        <source>Natural scene segment</source>
+        <translation>Natural scene segment</translation>
+    </message>
+</context>
+<context>
+    <name>NaturalSceneKeyingController</name>
+    <message>
+        <source>Reset Param</source>
+        <translation>Reset Param</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1371"/>
-        <source>Natural scene keying is coming soon.</source>
-        <translation>Natural scene keying is coming soon.</translation>
+        <source>Background blur</source>
+        <translation>Background blur</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1418"/>
-        <source>Backgroud assets</source>
-        <translation>Backgroud assets</translation>
+        <source>Transparency Coarse</source>
+        <translation>Transparency Coarse</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1419"/>
-        <source>Add local file</source>
-        <translation>Add local file</translation>
+        <source>Transparency Fine</source>
+        <translation>Transparency Fine</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1441"/>
-        <source>Asset name</source>
-        <translation>Asset name</translation>
+        <source>Edge Indent</source>
+        <translation>Edge Indent</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1470"/>
-        <source>Open Assets File</source>
-        <translation>Open Assets File</translation>
+        <source>Blend Smoothly</source>
+        <translation>Blend Smoothly</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1472"/>
-        <source>Image Files(*.png *.jpg *.bmp *.xpm);;Video (*.mp4);;All (*)</source>
-        <translation>Image Files(*.png *.jpg *.bmp *.xpm);;Video (*.mp4);;All (*)</translation>
+        <source>Degree</source>
+        <translation>Degree</translation>
+    </message>
+    <message>
+        <source>Scope</source>
+        <translation>Scope</translation>
+    </message>
+    <message>
+        <source>Light&amp;Shadow</source>
+        <translation>Light&amp;Shadow</translation>
+    </message>
+    <message>
+        <source>Hair detail</source>
+        <translation>Hair detail</translation>
+    </message>
+    <message>
+        <source>Background assets</source>
+        <translation>Background assets</translation>
+    </message>
+    <message>
+        <source>Load local assets</source>
+        <translation>Load local assets</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>No background asset</source>
+        <translation>No background asset</translation>
+    </message>
+    <message>
+        <source>Missing background asset</source>
+        <translation>Missing background asset</translation>
+    </message>
+    <message>
+        <source>Open Background Asset</source>
+        <translation>Open Background Asset</translation>
+    </message>
+    <message>
+        <source>Background Assets (%1);;Images (%2);;Videos (%3)</source>
+        <translation>Background Assets (%1);;Images (%2);;Videos (%3)</translation>
+    </message>
+    <message>
+        <source>The selected background asset does not exist.</source>
+        <translation>The selected background asset does not exist.</translation>
+    </message>
+    <message>
+        <source>The selected background asset type is not supported.</source>
+        <translation>The selected background asset type is not supported.</translation>
     </message>
 </context>
 <context>

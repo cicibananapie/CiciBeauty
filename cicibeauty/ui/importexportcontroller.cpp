@@ -70,6 +70,11 @@ void stripPathFields(nlohmann::json& config) {
     if (greenKeying != keying->end() && greenKeying->is_object()) {
         greenKeying->erase("bkFile");
     }
+
+    auto naturalKeying = keying->find("naturalKeying");
+    if (naturalKeying != keying->end() && naturalKeying->is_object()) {
+        naturalKeying->erase("bkFile");
+    }
 }
 
 bool integerValue(const nlohmann::json& document, const char* key, int& value) {

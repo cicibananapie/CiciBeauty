@@ -886,38 +886,87 @@ Qt：%4</translation>
     </message>
     <message>
         <location filename="../keyingsettingcontroller.cpp" line="1369"/>
-        <source>Natural scene segment (Coming soon)</source>
-        <translation>自然场景分割（即将推出）</translation>
+        <source>Natural scene segment</source>
+        <translation>自然场景分割</translation>
+    </message>
+</context>
+<context>
+    <name>NaturalSceneKeyingController</name>
+    <message>
+        <source>Reset Param</source>
+        <translation>重置参数</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1371"/>
-        <source>Natural scene keying is coming soon.</source>
-        <translation>自然场景抠像即将推出。</translation>
+        <source>Background blur</source>
+        <translation>背景模糊</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1418"/>
-        <source>Backgroud assets</source>
+        <source>Transparency Coarse</source>
+        <translation>透明度粗调</translation>
+    </message>
+    <message>
+        <source>Transparency Fine</source>
+        <translation>透明度细调</translation>
+    </message>
+    <message>
+        <source>Edge Indent</source>
+        <translation>边缘缩进</translation>
+    </message>
+    <message>
+        <source>Blend Smoothly</source>
+        <translation>平滑融合</translation>
+    </message>
+    <message>
+        <source>Degree</source>
+        <translation>程度</translation>
+    </message>
+    <message>
+        <source>Scope</source>
+        <translation>范围</translation>
+    </message>
+    <message>
+        <source>Light&amp;Shadow</source>
+        <translation>光影</translation>
+    </message>
+    <message>
+        <source>Hair detail</source>
+        <translation>发丝细节</translation>
+    </message>
+    <message>
+        <source>Background assets</source>
         <translation>背景素材</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1419"/>
-        <source>Add local file</source>
-        <translation>添加本地文件</translation>
+        <source>Load local assets</source>
+        <translation>加载本地素材</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1441"/>
-        <source>Asset name</source>
-        <translation>素材名称</translation>
+        <source>Clear</source>
+        <translation>清除</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1470"/>
-        <source>Open Assets File</source>
-        <translation>打开素材文件</translation>
+        <source>No background asset</source>
+        <translation>无背景素材</translation>
     </message>
     <message>
-        <location filename="../keyingsettingcontroller.cpp" line="1472"/>
-        <source>Image Files(*.png *.jpg *.bmp *.xpm);;Video (*.mp4);;All (*)</source>
-        <translation>图片文件(*.png *.jpg *.bmp *.xpm);;视频 (*.mp4);;全部 (*)</translation>
+        <source>Missing background asset</source>
+        <translation>背景素材缺失</translation>
+    </message>
+    <message>
+        <source>Open Background Asset</source>
+        <translation>打开背景素材</translation>
+    </message>
+    <message>
+        <source>Background Assets (%1);;Images (%2);;Videos (%3)</source>
+        <translation>背景素材 (%1);;图片 (%2);;视频 (%3)</translation>
+    </message>
+    <message>
+        <source>The selected background asset does not exist.</source>
+        <translation>所选背景素材不存在。</translation>
+    </message>
+    <message>
+        <source>The selected background asset type is not supported.</source>
+        <translation>不支持所选背景素材类型。</translation>
     </message>
 </context>
 <context>

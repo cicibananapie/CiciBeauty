@@ -1231,6 +1231,496 @@ void GreenScreenKeyingController::emitZonesChanged() {
     emitNokeyingAssetFieldChanged(QStringLiteral("zones"), zonesJson());
 }
 
+NaturalSceneKeyingController::NaturalSceneKeyingController(GlobalModel *app, QWidget *parent /* = nullptr*/)
+    : CiciWidget(parent), app_(app) {
+    assert(app_ != nullptr);
+    initializeParams();
+}
+
+NaturalSceneKeyingController::~NaturalSceneKeyingController() {
+}
+
+void NaturalSceneKeyingController::createUI() {
+    auto* vbox = new QVBoxLayout;
+    vbox->setContentsMargins(10, 8, 10, 8);
+    vbox->setSpacing(14);
+
+    auto addParamRow = [this](QVBoxLayout* layout, const QString& name, EffectDetailInfo2& param,
+                              QList<QWidget*>* group = nullptr) {
+        auto* label = new QLabel(name);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        if (group) {
+            label->setStyleSheet(QStringLiteral("font-size: 11.2pt; font-weight: normal;"));
+        } else {
+            auto font = label->font();
+            font.setWeight(QFont::Medium);
+            label->setFont(font);
+        }
+
+        auto* slider = createSlider();
+        auto* editor = createEdit();
+        editor->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        label->setBuddy(slider);
+        slider->setAccessibleName(name);
+        editor->setAccessibleName(name);
+        bindSliderEditor(slider, editor, &param);
+
+        auto* header = new QHBoxLayout;
+        header->addWidget(label, 1);
+        header->addWidget(editor, 0, Qt::AlignVCenter);
+
+        auto* sliderRow = new QHBoxLayout;
+        sliderRow->setContentsMargins(8, 0, 0, 0);
+        sliderRow->addWidget(slider);
+
+        auto* row = new QVBoxLayout;
+        row->setSpacing(2);
+        row->addLayout(header);
+        row->addLayout(sliderRow);
+        layout->addLayout(row);
+
+        if (group) {
+            group->push_back(label);
+            group->push_back(slider);
+            group->push_back(editor);
+        }
+    };
+
+    auto addFeatureHeader = [vbox](const QString& name, QCheckBox* checkBox) {
+        auto* label = new QLabel(name);
+        label->setTextFormat(Qt::PlainText);
+        label->setWordWrap(true);
+        auto font = label->font();
+        font.setWeight(QFont::DemiBold);
+        if (font.pixelSize() > 0) {
+            font.setPixelSize(qMax(1, qRound(font.pixelSize() * 1.15)));
+        } else {
+            font.setPointSizeF(font.pointSizeF() * 1.15);
+        }
+        label->setFont(font);
+
+        auto* header = new QHBoxLayout;
+        header->setSpacing(KSpacing);
+        header->addWidget(label);
+        header->addWidget(checkBox);
+        header->addStretch();
+        vbox->addLayout(header);
+    };
+
+    auto addFeatureParams = [vbox]() {
+        auto* layout = new QVBoxLayout;
+        layout->setContentsMargins(KHeadSpading, 0, 0, 0);
+        layout->setSpacing(5);
+        vbox->addLayout(layout);
+        return layout;
+    };
+
+    {
+        QPushButton* btn = createPushButton(tr("Reset Param"));
+        QHBoxLayout* hbox = new QHBoxLayout;
+        hbox->addWidget(btn);
+        hbox->addStretch();
+        vbox->addItem(hbox);
+
+        QObject::connect(btn, &QPushButton::clicked, this, [this]() {
+            reportKeyingTemplateAction(app_, u8"template_reset", u8"natural_scene");
+            onResetParamBtnClicked();
+        });
+    }
+
+    addParamRow(vbox, tr("Background blur"), bkBlur_);
+    addParamRow(vbox, tr("Transparency Coarse"), transparencyCorse_);
+    addParamRow(vbox, tr("Transparency Fine"), transparencyFine_);
+    addParamRow(vbox, tr("Edge Indent"), edgeIndent_);
+
+    {
+        blendSmoothCheckBox_ = createCheckBox("");
+        addFeatureHeader(tr("Blend Smoothly"), blendSmoothCheckBox_);
+
+        auto b = QObject::connect(blendSmoothCheckBox_, &QCheckBox::stateChanged, this,
+                                  &NaturalSceneKeyingController::onBlendSmoothStateChanged);
+        assert(b);
+        QObject::connect(blendSmoothCheckBox_, &QCheckBox::clicked, this, [this](bool checked) {
+            reportKeyingTemplateToggle(app_, u8"natural_scene", u8"blend_smooth", checked);
+        });
+
+        auto* params = addFeatureParams();
+        addParamRow(params, tr("Degree"), blendSmoothDegree_, &blendSmoothUI_);
+        addParamRow(params, tr("Scope"), blendSmoothScope_, &blendSmoothUI_);
+    }
+    {
+        lightShadowCheckBox_ = createCheckBox("");
+        addFeatureHeader(tr("Light&Shadow"), lightShadowCheckBox_);
+
+        auto b = QObject::connect(lightShadowCheckBox_, &QCheckBox::stateChanged, this,
+                                  &NaturalSceneKeyingController::onLightShadowStateChanged);
+        assert(b);
+        QObject::connect(lightShadowCheckBox_, &QCheckBox::clicked, this, [this](bool checked) {
+            reportKeyingTemplateToggle(app_, u8"natural_scene", u8"light_shadow", checked);
+        });
+
+        auto* params = addFeatureParams();
+        addParamRow(params, tr("Degree"), lightShadowDegree_, &lightShadowUI_);
+        addParamRow(params, tr("Scope"), lightShadowScope_, &lightShadowUI_);
+    }
+    {
+        hairDetailCheckBox_ = createCheckBox("");
+        addFeatureHeader(tr("Hair detail"), hairDetailCheckBox_);
+
+        auto b = QObject::connect(hairDetailCheckBox_, &QCheckBox::stateChanged, this,
+                                  &NaturalSceneKeyingController::onHairDetailStateChanged);
+        assert(b);
+        QObject::connect(hairDetailCheckBox_, &QCheckBox::clicked, this, [this](bool checked) {
+            reportKeyingTemplateToggle(app_, u8"natural_scene", u8"hair_detail", checked);
+        });
+
+        auto* params = addFeatureParams();
+        addParamRow(params, tr("Scope"), hairDetailScope_, &hairDetailUI_);
+    }
+
+    {
+        QLabel* label = createLabel(tr("Background assets"));
+        QPushButton* btn = createMarqueeButton(tr("Load local assets"));
+        clearBkAssetBtn_ = createPushButton(tr("Clear"));
+        clearBkAssetBtn_->setEnabled(false);
+        QHBoxLayout* hbox = new QHBoxLayout;
+        hbox->setSpacing(KSpacing);
+        hbox->addWidget(label);
+        hbox->addItem(new QSpacerItem(20, 20, QSizePolicy::Expanding, QSizePolicy::Fixed));
+        hbox->addWidget(btn);
+        hbox->addWidget(clearBkAssetBtn_);
+        vbox->addItem(hbox);
+
+        QObject::connect(btn, &QPushButton::clicked, this, &NaturalSceneKeyingController::onLoadLocalAssetBtnClicked);
+        QObject::connect(clearBkAssetBtn_, &QPushButton::clicked, this,
+                         &NaturalSceneKeyingController::onClearBackgroundAssetBtnClicked);
+    }
+    {
+        assetNameLabel_ = createMarqueeLabel(tr("No background asset"));
+        QHBoxLayout* hbox = new QHBoxLayout;
+        hbox->addWidget(assetNameLabel_);
+        hbox->addStretch();
+        vbox->addItem(hbox);
+    }
+    {
+        bkAsset_ = new ImageTextWidget(app_->assets());
+        bkAsset_->setFixedSize(72, 72);
+        bkAsset_->setHoverEffectEnabled(false);
+        bkAsset_->setFavoriteEnabled(false);
+        bkAsset_->setClickableEnabled(false);
+        bkAsset_->setVisible(false);
+        QHBoxLayout* hbox = new QHBoxLayout;
+        hbox->addWidget(bkAsset_);
+        hbox->addStretch();
+        vbox->addItem(hbox);
+    }
+
+    vbox->addStretch();
+    setLayout(vbox);
+    syncFeatureFlagUI();
+}
+
+void NaturalSceneKeyingController::initializeParams() {
+    bkBlur_.setJsonKey("backgroundBlur");
+    transparencyCorse_.setJsonKey("transparencyCoarse");
+    transparencyFine_.setJsonKey("transparencyFine");
+    edgeIndent_.setJsonKey("edgeIndent");
+    blendSmoothDegree_.setJsonKey("blendSmoothDegree");
+    blendSmoothScope_.setJsonKey("blendSmoothScope");
+    lightShadowDegree_.setJsonKey("lightShadowDegree");
+    lightShadowScope_.setJsonKey("lightShadowScope");
+    hairDetailScope_.setJsonKey("hairDetailScope");
+
+    params_ = {
+        &bkBlur_,
+        &transparencyCorse_,
+        &transparencyFine_,
+        &edgeIndent_,
+        &blendSmoothDegree_,
+        &blendSmoothScope_,
+        &lightShadowDegree_,
+        &lightShadowScope_,
+        &hairDetailScope_,
+    };
+}
+
+void NaturalSceneKeyingController::active() {
+    active_ = true;
+    syncFeatureFlagUI();
+}
+
+void NaturalSceneKeyingController::deactive() {
+    active_ = false;
+}
+
+std::u8string NaturalSceneKeyingController::paramPath(const EffectDetailInfo2& param) const {
+    assert(param.jsonKey_ != nullptr);
+    return std::u8string(u8"/keying/naturalKeying/") + to_u8(param.jsonKey_);
+}
+
+void NaturalSceneKeyingController::loadParams(bool defaultOnly, const nlohmann::json& config,
+                                              std::function<void()> complete) {
+    paramRequests_.reset();
+    setEnabled(false);
+    auto* model = app_->filterModel();
+    if (model == nullptr) {
+        return;
+    }
+    std::vector<std::u8string> paths;
+    for (const auto* param : params_) {
+        paths.push_back(paramPath(*param));
+    }
+    model->queryEffectParamValues(
+        paramRequests_, paths,
+        [this, instanceId = model->filterUuid(), config, paths,
+         complete = std::move(complete)](const nlohmann::json& values) {
+            const auto* currentModel = app_->filterModel();
+            if (currentModel == nullptr || currentModel->filterUuid() != instanceId) {
+                return;
+            }
+            for (size_t i = 0; i < paths.size(); ++i) {
+                const auto value = values.find(to_char(paths[i]));
+                if (value == values.end() || value->get<int>() < 0) {
+                    LogWarn << "Natural keying parameter unavailable, path=" << paths[i] << logEnd;
+                    return;
+                }
+                params_[i]->json2Me(config, value->get<int>());
+                params_[i]->syncValueToUI();
+            }
+            setEnabled(true);
+            if (complete) {
+                complete();
+            }
+        }, defaultOnly);
+}
+
+void NaturalSceneKeyingController::reset() {
+    resetState(true);
+}
+
+void NaturalSceneKeyingController::resetState(bool resetParams) {
+    loadingConfig_ = true;
+    bkFile_.clear();
+    updateBackgroundAssetUI();
+    resetFeatureFlags();
+    if (resetParams) {
+        loadParams(true, nlohmann::json::object());
+    }
+    active_ = false;
+    loadingConfig_ = false;
+}
+
+void NaturalSceneKeyingController::json2Me(const nlohmann::json& j) {
+    loadingConfig_ = true;
+    resetState(false);
+    loadingConfig_ = true;
+
+    const auto empty = nlohmann::json::object();
+    const auto& source = j.is_object() ? j : empty;
+
+    bkFile_ = from_json(source.value("bkFile", nlohmann::json()));
+    updateBackgroundAssetUI();
+
+    blendSmoothEnabled_ = source.value("blendSmoothEnabled", false);
+    lightShadowEnabled_ = source.value("lightShadowEnabled", false);
+    hairDetailEnabled_ = source.value("hairDetailEnabled", false);
+    syncFeatureFlagUI();
+    loadParams(false, source);
+    loadingConfig_ = false;
+}
+
+nlohmann::json NaturalSceneKeyingController::me2Json() const {
+    auto j = nlohmann::json::object();
+    j["bkFile"] = to_json(bkFile_);
+    for (const auto* param : params_) {
+        param->me2Json(j);
+    }
+    j["blendSmoothEnabled"] = blendSmoothEnabled_;
+    j["lightShadowEnabled"] = lightShadowEnabled_;
+    j["hairDetailEnabled"] = hairDetailEnabled_;
+    return j;
+}
+
+void NaturalSceneKeyingController::bindSliderEditor(QSlider* slider, QLineEdit* editor, EffectDetailInfo2* pData) {
+    assert(pData != nullptr);
+    pData->bind(slider, editor);
+
+    QObject::connect(slider, &QSlider::valueChanged, this, [this, pData](int value) {
+        pData->setValue(value);
+        pData->syncValueToUI();
+        if (!loadingConfig_) {
+            emit valueFieldChanged(QString::fromUtf8(pData->jsonKey_), pData->value_);
+        }
+    });
+    QObject::connect(editor, &QLineEdit::editingFinished, this, [this, editor, pData]() {
+        const bool userEdited = editor->isModified();
+        editor->setModified(false);
+        const uint32_t oldValue = pData->value_;
+        pData->setValue(editor->text().toUInt());
+        pData->syncValueToUI();
+        if (!loadingConfig_) {
+            emit valueFieldChanged(QString::fromUtf8(pData->jsonKey_), pData->value_);
+            if (userEdited && oldValue != pData->value_) {
+                reportKeyingTemplateParamInput(app_,
+                                               u8"natural_scene",
+                                               to_u8(pData->jsonKey_),
+                                               static_cast<int>(pData->value_));
+            }
+        }
+    });
+}
+
+void NaturalSceneKeyingController::onResetParamBtnClicked() {
+    loadParams(true, nlohmann::json::object(), [this]() {
+        for (const auto* param : params_) {
+            if (!loadingConfig_) {
+                emit valueFieldChanged(QString::fromUtf8(param->jsonKey_), param->value_);
+            }
+        }
+
+        resetFeatureFlags();
+        if (!loadingConfig_) {
+            emit toggleFieldChanged(QStringLiteral("blendSmoothEnabled"), false);
+            emit toggleFieldChanged(QStringLiteral("lightShadowEnabled"), false);
+            emit toggleFieldChanged(QStringLiteral("hairDetailEnabled"), false);
+        }
+    });
+}
+
+void NaturalSceneKeyingController::syncFeatureFlagUI() {
+    auto setChecked = [](QCheckBox* checkBox, bool checked) {
+        QSignalBlocker blocker(checkBox);
+        checkBox->setChecked(checked);
+    };
+    auto setEnabled = [](const QList<QWidget*>& items, bool visible) {
+        for (auto* item : items) {
+            item->setEnabled(visible);
+        }
+    };
+
+    setChecked(blendSmoothCheckBox_, blendSmoothEnabled_);
+    setChecked(lightShadowCheckBox_, lightShadowEnabled_);
+    setChecked(hairDetailCheckBox_, hairDetailEnabled_);
+
+    setEnabled(blendSmoothUI_, blendSmoothEnabled_);
+    setEnabled(lightShadowUI_, lightShadowEnabled_);
+    setEnabled(hairDetailUI_, hairDetailEnabled_);
+}
+
+void NaturalSceneKeyingController::resetFeatureFlags() {
+    blendSmoothEnabled_ = false;
+    lightShadowEnabled_ = false;
+    hairDetailEnabled_ = false;
+    syncFeatureFlagUI();
+}
+
+void NaturalSceneKeyingController::onBlendSmoothStateChanged(int s) {
+    blendSmoothEnabled_ = s == Qt::Checked;
+    syncFeatureFlagUI();
+    if (!loadingConfig_) {
+        emit toggleFieldChanged(QStringLiteral("blendSmoothEnabled"), blendSmoothEnabled_);
+    }
+}
+
+void NaturalSceneKeyingController::onLightShadowStateChanged(int s) {
+    lightShadowEnabled_ = s == Qt::Checked;
+    syncFeatureFlagUI();
+    if (!loadingConfig_) {
+        emit toggleFieldChanged(QStringLiteral("lightShadowEnabled"), lightShadowEnabled_);
+    }
+}
+
+void NaturalSceneKeyingController::onHairDetailStateChanged(int s) {
+    hairDetailEnabled_ = s == Qt::Checked;
+    syncFeatureFlagUI();
+    if (!loadingConfig_) {
+        emit toggleFieldChanged(QStringLiteral("hairDetailEnabled"), hairDetailEnabled_);
+    }
+}
+
+void NaturalSceneKeyingController::updateBackgroundAssetUI() {
+    bkAsset_->setVisible(false);
+
+    if (bkFile_.isEmpty()) {
+        clearBkAssetBtn_->setEnabled(false);
+        assetNameLabel_->setText(tr("No background asset"));
+        assetNameLabel_->setToolTip(QString());
+        return;
+    }
+
+    clearBkAssetBtn_->setEnabled(true);
+
+    QFileInfo info(bkFile_);
+    if (!info.exists() || !info.isFile()) {
+        assetNameLabel_->setText(tr("Missing background asset"));
+        assetNameLabel_->setToolTip(bkFile_);
+        return;
+    }
+
+    assetNameLabel_->setText(info.fileName());
+    assetNameLabel_->setToolTip(bkFile_);
+
+    if (BackgroundAsset::isImage(to_u8(bkFile_))) {
+        bkAsset_->setImage(bkFile_);
+        bkAsset_->setVisible(true);
+    }
+}
+
+void NaturalSceneKeyingController::emitBackgroundAssetChanged() {
+    if (loadingConfig_) {
+        return;
+    }
+
+    emit backgroundAssetChanged(QStringLiteral("bkFile"), to_json(bkFile_));
+}
+
+void NaturalSceneKeyingController::onLoadLocalAssetBtnClicked() {
+    reportKeyingAction(app_, u8"background_asset_browse_click");
+    const QString initialDir = bkFile_.isEmpty() ? QString("~/") : QFileInfo(bkFile_).absolutePath();
+    const QString imagePatterns = backgroundAssetPatterns(BackgroundAsset::imageExtensions());
+    const QString videoPatterns = backgroundAssetPatterns(BackgroundAsset::videoExtensions());
+    const QString assetPatterns = imagePatterns + QLatin1Char(' ') + videoPatterns;
+    const QString fileName = QFileDialog::getOpenFileName(
+        this,
+        tr("Open Background Asset"),
+        initialDir,
+        tr("Background Assets (%1);;Images (%2);;Videos (%3)")
+            .arg(assetPatterns, imagePatterns, videoPatterns)
+    );
+    if (fileName.isEmpty()) {
+        return;
+    }
+
+    QFileInfo info(fileName);
+    if (!info.exists() || !info.isFile()) {
+        QMessageBox::warning(this, tr("Open Background Asset"), tr("The selected background asset does not exist."));
+        return;
+    }
+
+    if (!BackgroundAsset::isSupported(to_u8(fileName))) {
+        QMessageBox::warning(this, tr("Open Background Asset"), tr("The selected background asset type is not supported."));
+        return;
+    }
+
+    bkFile_ = info.absoluteFilePath();
+    updateBackgroundAssetUI();
+    emitBackgroundAssetChanged();
+    reportKeyingBackgroundAssetSelect(
+        app_, BackgroundAsset::isImage(to_u8(bkFile_)) ? u8"image" : u8"video");
+}
+
+void NaturalSceneKeyingController::onClearBackgroundAssetBtnClicked() {
+    if (bkFile_.isEmpty()) {
+        return;
+    }
+
+    bkFile_.clear();
+    updateBackgroundAssetUI();
+    emitBackgroundAssetChanged();
+    reportKeyingAction(app_, u8"background_asset_clear");
+}
+
 KeyingSettingController::KeyingSettingController(GlobalModel *app, QWidget *parent /* = nullptr*/)
 	: CiciWidget(parent), app_(app) {
     assert(app_ != nullptr);
@@ -1251,11 +1741,7 @@ void KeyingSettingController::createUI() {
     {
         noKeying_ = createRadioButton(tr("No Keying"));
         gsKeying_ = createRadioButton(tr("Green screen keying"));
-        nsSegment_ = createRadioButton(tr("Natural scene segment (Coming soon)"));
-        nsSegment_->setEnabled(false);
-        nsSegment_->setStyleSheet(QStringLiteral(
-            "QRadioButton:disabled { color: #F3D38A; }"));
-        nsSegment_->setToolTip(tr("Natural scene keying is coming soon."));
+        nsSegment_ = createRadioButton(tr("Natural scene segment"));
         QHBoxLayout* hbox = new QHBoxLayout;
         hbox->setSpacing(KSpacing);
         hbox->addWidget(noKeying_);
@@ -1267,12 +1753,14 @@ void KeyingSettingController::createUI() {
         QObject::connect(noKeying_, &QRadioButton::toggled, this, [this](bool checked) {
             if (checked) {
                 gsKeyingTab_->deactive();
+                nsKeyingTab_->deactive();
                 stackedWidget_->setCurrentIndex(0);
                 emitKeyingModePatch(0);
             }
         });
         QObject::connect(gsKeying_, &QRadioButton::toggled, this, [this](bool checked) {
             if (checked) {
+                nsKeyingTab_->deactive();
                 gsKeyingTab_->active();
                 stackedWidget_->setCurrentIndex(1);
                 emitKeyingModePatch(1);
@@ -1281,6 +1769,7 @@ void KeyingSettingController::createUI() {
         QObject::connect(nsSegment_, &QRadioButton::toggled, this, [this](bool checked) {
             if (checked) {
                 gsKeyingTab_->deactive();
+                nsKeyingTab_->active();
                 stackedWidget_->setCurrentIndex(2);
                 emitKeyingModePatch(2);
             }
@@ -1307,49 +1796,19 @@ void KeyingSettingController::createUI() {
                      &KeyingSettingController::emitGreenKeyingTemplateTogglePatch);
     QObject::connect(gsKeyingTab_, &GreenScreenKeyingController::nokeyingAssetChanged, this,
                      &KeyingSettingController::emitGreenKeyingNokeyingAssetPatch);
-    QWidget* nsSegTab = new QWidget;
-    {
-        QVBoxLayout* vbox = new QVBoxLayout;
-        {
-            QLabel* bkLabel = createLabel(tr("Backgroud assets"));
-            QPushButton* btn = createMarqueeButton(tr("Add local file"));
-            QHBoxLayout* hbox = new QHBoxLayout;
-            hbox->addWidget(bkLabel);
-            hbox->addItem(new QSpacerItem(20, 20, QSizePolicy::Expanding, QSizePolicy::Fixed));
-            hbox->addWidget(btn);
-            vbox->addItem(hbox);
-            QObject::connect(btn, &QPushButton::clicked, this, &KeyingSettingController::onAddLocalBtnClicked);
-        }
-        
-        {
-            bkAssets_ = createLabel("");
-            QString path = from_path(FileSystemOp::resourcesPath() / u8"circle@1x.png");
-            QPixmap pix = app_->assets()->image(path);
-            bkAssets_->setFixedSize(pix.size());
-            bkAssets_->setPixmap(pix);
-            QHBoxLayout* hbox = new QHBoxLayout;
-            hbox->addWidget(bkAssets_);
-            hbox->addStretch();
-            vbox->addItem(hbox);
-        }
-        
-        {
-            assetNameLabel_ = createMarqueeLabel(tr("Asset name"));
-            QHBoxLayout* hbox = new QHBoxLayout;
-            hbox->addWidget(assetNameLabel_);
-            hbox->addStretch();
-            vbox->addItem(hbox);
-        }
-        
-        vbox->addStretch();
-        
-        nsSegTab->setLayout(vbox);
-    }
+    nsKeyingTab_ = new NaturalSceneKeyingController(app_);
+    nsKeyingTab_->createUI();
+    QObject::connect(nsKeyingTab_, &NaturalSceneKeyingController::valueFieldChanged, this,
+                     &KeyingSettingController::emitNaturalKeyingPatch);
+    QObject::connect(nsKeyingTab_, &NaturalSceneKeyingController::toggleFieldChanged, this,
+                     &KeyingSettingController::emitNaturalKeyingPatch);
+    QObject::connect(nsKeyingTab_, &NaturalSceneKeyingController::backgroundAssetChanged, this,
+                     &KeyingSettingController::emitNaturalKeyingPatch);
     
     stackedWidget_ = new QStackedWidget;
     stackedWidget_->addWidget(noKeyingTab);
     stackedWidget_->addWidget(gsKeyingTab_);
-    stackedWidget_->addWidget(nsSegTab);
+    stackedWidget_->addWidget(nsKeyingTab_);
     
     auto* scrollArea = new QScrollArea;
     scrollArea->setWidgetResizable(true);
@@ -1368,18 +1827,6 @@ KeyingSettingController::~KeyingSettingController() {
 void KeyingSettingController::switchLanguage() {
 }
 
-void KeyingSettingController::onAddLocalBtnClicked() {
-    QString fileName = QFileDialog::getOpenFileName(this, tr("Open Assets File"),
-                                                    "~/",
-                                                    tr("Image Files(*.png *.jpg *.bmp *.xpm);;Video (*.mp4);;All (*)"));
-    if (fileName.isEmpty()) {
-        return ;
-    }
-    
-    //todo ...
-    assert(false);
-}
-
 void KeyingSettingController::json2Me(const nlohmann::json& j) {
     loadingConfig_ = true;
     resetState(false);
@@ -1388,13 +1835,10 @@ void KeyingSettingController::json2Me(const nlohmann::json& j) {
     const auto empty = nlohmann::json::object();
     const auto& source = j.is_object() ? j : empty;
 
-    uint32_t mode = source.value("mode", 0);
-    if (mode == 2) {
-        mode = 0;
-    }
+    const uint32_t mode = source.value("mode", 0);
 
-    assetNameLabel_->setText(from_json(source.value("bkFile", nlohmann::json())));
     gsKeyingTab_->json2Me(source.value("greenKeying", nlohmann::json::object()));
+    nsKeyingTab_->json2Me(source.value("naturalKeying", nlohmann::json::object()));
 
     if (mode == 0) {
         QSignalBlocker blocker(noKeying_);
@@ -1430,13 +1874,15 @@ void KeyingSettingController::reset() {
     resetState(true);
 }
 
-void KeyingSettingController::resetState(bool resetGreenKeying) {
+void KeyingSettingController::resetState(bool resetChildControllers) {
     loadingConfig_ = true;
-    if (resetGreenKeying) {
+    if (resetChildControllers) {
         gsKeyingTab_->reset();
+        nsKeyingTab_->reset();
     }
     else {
         gsKeyingTab_->deactive();
+        nsKeyingTab_->deactive();
     }
 
     QSignalBlocker blocker(noKeying_);
@@ -1447,7 +1893,6 @@ void KeyingSettingController::resetState(bool resetGreenKeying) {
     nsSegment_->setChecked(false);
     QSignalBlocker blocker3(stackedWidget_);
     stackedWidget_->setCurrentIndex(0);
-    assetNameLabel_->setText(QString());
     loadingConfig_ = false;
 }
 
@@ -1486,4 +1931,13 @@ void KeyingSettingController::emitGreenKeyingTemplateTogglePatch(const QString& 
 void KeyingSettingController::emitGreenKeyingNokeyingAssetPatch(const QString& path,
                                                                const nlohmann::json& value) {
     emitGreenKeyingPatch(path, value);
+}
+
+void KeyingSettingController::emitNaturalKeyingPatch(const QString& path,
+                                                     const nlohmann::json& value) {
+    if (loadingConfig_) {
+        return;
+    }
+
+    emit settingPatchRequested(JsonUtility::Patch::add(std::u8string(u8"/keying/naturalKeying/") + to_u8(path), value));
 }
