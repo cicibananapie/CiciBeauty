@@ -15,9 +15,9 @@
 
 namespace {
 
-// Temporarily unavailable; restore these entries after their AI dependencies are fixed.
+// Temporarily unavailable; restore after Face3D Mesh AI dependency is available.
 bool isTemporarilyHiddenEffect(uint64_t id) {
-    return id == 1300024 || id == 1470025;
+    return id == 1300024;
 }
 
 void removeTemporarilyHiddenEffects(nlohmann::json& value) {
