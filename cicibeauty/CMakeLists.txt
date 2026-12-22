@@ -569,7 +569,7 @@ if(CICI_BUILD_TESTS)
     cici_apply_debug_symbol_policy(updatenotice_ui_tests)
     add_test(NAME updatenotice_ui_tests COMMAND updatenotice_ui_tests)
     set_tests_properties(updatenotice_ui_tests PROPERTIES TIMEOUT 30
-        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_PLUGIN_PATH=${QT_PATH}/plugins")
+        ENVIRONMENT "QT_QPA_PLATFORM=minimal;QT_STYLE_OVERRIDE=Fusion;QT_PLUGIN_PATH=${QT_PATH}/plugins")
     if(CICI_OS_WINDOWS)
         set_tests_properties(updatenotice_ui_tests PROPERTIES ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:${QT_PATH}/bin")

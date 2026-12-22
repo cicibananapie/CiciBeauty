@@ -202,6 +202,10 @@ include_directories("${CMAKE_CURRENT_BINARY_DIR}/generated")
 # Trim absolute source paths so __FILE__ resolves to project-relative paths.
 if(CICI_COMPILER_CLANGCL)
   add_compile_options(/GR-)
+  # clang-cl /GR- only disables RTTI data emission (-fno-rtti-data) while still
+  # defining __cpp_rtti, which makes Qt 6 Debug assertObjectType() call
+  # dynamic_cast and throw std::__non_rtti_object at runtime.
+  add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/clang:-fno-rtti>")
   add_compile_options("/utf-8")
   add_compile_options("/clang:-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
   if(NOT CICI_PUBLIC_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
