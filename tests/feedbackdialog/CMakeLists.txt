@@ -62,6 +62,9 @@ if(CICI_OS_WINDOWS)
         "QT_QPA_PLATFORM=minimal;QT_PLUGIN_PATH=${QT_PATH}/plugins;PATH=${_cici_feedback_test_path}"
     )
 elseif(CICI_OS_MACOS)
+    if(CICI_OBS_RUNTIME_DIR)
+        set_property(TARGET ${TargetName} APPEND PROPERTY BUILD_RPATH "${CICI_OBS_RUNTIME_DIR}")
+    endif()
     set_tests_properties(${TargetName} PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=minimal;QT_STYLE_OVERRIDE=Fusion;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib:${CICI_OBS_RUNTIME_DIR};DYLD_LIBRARY_PATH=${CICI_OBS_RUNTIME_DIR}"
     )

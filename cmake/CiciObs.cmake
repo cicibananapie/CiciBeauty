@@ -23,7 +23,19 @@ set(_cici_obs_sdk_required_files
 )
 set(_cici_obs_runtime_default "$ENV{CICI_OBS_RUNTIME_DIR}")
 if(NOT _cici_obs_runtime_default AND CICI_OS_MACOS)
-    set(_cici_obs_runtime_default "/Applications/OBS.app/Contents/Frameworks")
+    foreach(_cici_obs_candidate IN ITEMS
+        "/Applications/OBS.app/Contents/Frameworks"
+        "${CMAKE_SOURCE_DIR}/../obs-studio/build/UI/Debug/OBS.app/Contents/Frameworks"
+        "${CMAKE_SOURCE_DIR}/../obs-studio/build/UI/Release/OBS.app/Contents/Frameworks"
+    )
+        if(EXISTS "${_cici_obs_candidate}")
+            set(_cici_obs_runtime_default "${_cici_obs_candidate}")
+            break()
+        endif()
+    endforeach()
+    if(NOT _cici_obs_runtime_default)
+        set(_cici_obs_runtime_default "/Applications/OBS.app/Contents/Frameworks")
+    endif()
 endif()
 set(CICI_OBS_RUNTIME_DIR "${_cici_obs_runtime_default}" CACHE PATH
     "Installed OBS runtime directory used by tests (Frameworks on macOS, bin/64bit on Windows)")

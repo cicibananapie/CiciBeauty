@@ -452,7 +452,7 @@ if(CICI_BUILD_TESTS)
             "PATH=path_list_prepend:${QT_PATH}/bin")
     elseif(CICI_OS_MACOS)
         set_tests_properties(numericedit_tests PROPERTIES ENVIRONMENT
-            "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+            "QT_QPA_PLATFORM=minimal;QT_STYLE_OVERRIDE=Fusion;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
     endif()
 
     if(CICI_OS_MACOS)
@@ -477,6 +477,9 @@ if(CICI_BUILD_TESTS)
             target_link_libraries(obsinfo_tests PRIVATE Qt5::Core)
         endif()
         set_target_properties(obsinfo_tests PROPERTIES BUILD_WITH_INSTALL_RPATH FALSE)
+        if(CICI_OBS_RUNTIME_DIR)
+            set_property(TARGET obsinfo_tests APPEND PROPERTY BUILD_RPATH "${CICI_OBS_RUNTIME_DIR}")
+        endif()
         cici_apply_debug_symbol_policy(obsinfo_tests)
         add_test(NAME obsinfo_tests COMMAND obsinfo_tests)
         # libobs's runtime dependencies are supplied by an installed OBS, not the plugin SDK.
@@ -572,7 +575,7 @@ if(CICI_BUILD_TESTS)
             "PATH=path_list_prepend:${QT_PATH}/bin")
     elseif(CICI_OS_MACOS)
         set_tests_properties(updatenotice_ui_tests PROPERTIES ENVIRONMENT
-            "QT_QPA_PLATFORM=minimal;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
+            "QT_QPA_PLATFORM=minimal;QT_STYLE_OVERRIDE=Fusion;DYLD_FRAMEWORK_PATH=${QT_PATH}/lib")
     endif()
 
     add_executable(toast_ui_tests
