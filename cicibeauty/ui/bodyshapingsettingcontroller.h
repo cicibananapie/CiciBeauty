@@ -122,12 +122,14 @@ class BodyShapingSolutionController: public CiciWidget {
     
 public:
     BodyShapingSolutionController(GlobalModel *app, QWidget *parent = nullptr);
+    ~BodyShapingSolutionController() override;
     QString customName() const;
     QString displayName() const;
     void setCustomName(const QString& customName);
     
 public:
     void createUI();
+    void prepareForExit();
     
 public:
     void json2Me(const nlohmann::json& j) override;
@@ -170,6 +172,7 @@ public:
     
 public:
     void createUI();
+    void prepareForExit();
     
 public:
     void reset() override;

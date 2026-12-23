@@ -470,7 +470,12 @@ GPURenderWidget::~GPURenderWidget() {
         client->removeListener(this);
     }
     clearOverlayWindowFilter();
-	unregisterNativeWindow();
+    if (overlay_ != nullptr) {
+        overlay_->hide();
+        delete overlay_;
+        overlay_ = nullptr;
+    }
+    unregisterNativeWindow();
     app_->unregisterFilterModelChangeObserver(this);
 }
 

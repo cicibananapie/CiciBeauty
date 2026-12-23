@@ -819,13 +819,43 @@ nlohmann::json GreenScreenKeyingController::me2Json() const {
     return j;
 }
 
+namespace {
+class NativeChildHostWindow final : public QWidget {
+public:
+    using QWidget::QWidget;
+    ~NativeChildHostWindow() override {
+        hide();
+        destroy(true, true);
+    }
+};
+}  // namespace
+
+void GreenScreenKeyingController::prepareForExit() {
+    if (keyingColorWindow_ != nullptr) {
+        keyingColorWindow_->close();
+        keyingColorWindow_->hide();
+    }
+    if (nokeyingZoneWindow_ != nullptr) {
+        nokeyingZoneWindow_->close();
+        nokeyingZoneWindow_->hide();
+    }
+}
+
 GreenScreenKeyingController::~GreenScreenKeyingController() {
-    delete keyingColorWindow_;
-    delete nokeyingZoneWindow_;
+    if (keyingColorWindow_ != nullptr) {
+        keyingColorWindow_->hide();
+        delete keyingColorWindow_;
+        keyingColorWindow_ = nullptr;
+    }
+    if (nokeyingZoneWindow_ != nullptr) {
+        nokeyingZoneWindow_->hide();
+        delete nokeyingZoneWindow_;
+        nokeyingZoneWindow_ = nullptr;
+    }
 }
 
 QWidget* GreenScreenKeyingController::createColorPickWidget() {
-    QWidget* frame = new QWidget;
+    QWidget* frame = new NativeChildHostWindow;
     frame->setWindowTitle(tr("Pick keying color"));
     applyCiciWindowIcon(frame);
     QVBoxLayout* vbox = new QVBoxLayout;
@@ -840,7 +870,7 @@ QWidget* GreenScreenKeyingController::createColorPickWidget() {
 }
 
 QWidget* GreenScreenKeyingController::createNokeyingZoneWidget() {
-    QWidget* frame = new QWidget;
+    QWidget* frame = new NativeChildHostWindow;
     frame->setWindowTitle(tr("Setting nokeying zone"));
     applyCiciWindowIcon(frame);
     QVBoxLayout* vbox = new QVBoxLayout;
@@ -1822,6 +1852,12 @@ void KeyingSettingController::createUI() {
 }
 
 KeyingSettingController::~KeyingSettingController() {
+}
+
+void KeyingSettingController::prepareForExit() {
+    if (gsKeyingTab_ != nullptr) {
+        gsKeyingTab_->prepareForExit();
+    }
 }
 
 void KeyingSettingController::switchLanguage() {

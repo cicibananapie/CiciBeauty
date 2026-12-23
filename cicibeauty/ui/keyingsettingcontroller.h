@@ -136,6 +136,7 @@ public:
     
 public:
     void createUI();
+    void prepareForExit();
     void active();
     void deactive();
     
@@ -291,6 +292,7 @@ public:
     
 public:
     void createUI();
+    void prepareForExit();
     void switchLanguage();
     
 public:

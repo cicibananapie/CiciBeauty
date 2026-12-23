@@ -1163,6 +1163,16 @@ void SettingController::handleObsSourceListSignal(void *data, calldata_t *cd) {
 void SettingController::prepareForExit() {
     exiting_ = true;
     disconnectObsSignals();
+    if (bodyShapingSetting_ != nullptr) {
+        bodyShapingSetting_->prepareForExit();
+    }
+    if (keyingSetting_ != nullptr) {
+        keyingSetting_->prepareForExit();
+    }
+    if (feedbackDialog_ != nullptr) {
+        feedbackDialog_->close();
+        feedbackDialog_->hide();
+    }
     close();
 }
 

@@ -221,6 +221,17 @@ ManualLengthenLegController::ManualLengthenLegController(GlobalModel* app, QWidg
 }
 
 ManualLengthenLegController::~ManualLengthenLegController() {
+    hide();
+    delete zoneEditor_;
+    zoneEditor_ = nullptr;
+    delete previewWidget_;
+    previewWidget_ = nullptr;
+    // Destroy native QWidgetWindow instances (created for sibling widgets such as
+    // CiciSlider because GPURenderWidget calls winId()) while this widget and all
+    // children still have valid QWidgetPrivate d_ptrs. Otherwise Qt 6.11's
+    // QWindow::~QWindow() -> QWindow::setParent() can trigger setVisible(true) ->
+    // ensurePolished() -> QStyleSheetStyle::polish() mid-teardown and crash.
+    destroy(true, true);
 }
 
 void ManualLengthenLegController::json2Me(const nlohmann::json& j) {
@@ -675,6 +686,21 @@ BodyShapingSolutionController::BodyShapingSolutionController(GlobalModel* app, Q
     createUI();
 }
 
+BodyShapingSolutionController::~BodyShapingSolutionController() {
+    if (manualPopup_ != nullptr) {
+        manualPopup_->hide();
+        delete manualPopup_;
+        manualPopup_ = nullptr;
+    }
+}
+
+void BodyShapingSolutionController::prepareForExit() {
+    if (manualPopup_ != nullptr) {
+        manualPopup_->close();
+        manualPopup_->hide();
+    }
+}
+
 QString BodyShapingSolutionController::customName() const {
     return name_;
 }
@@ -750,7 +776,7 @@ void BodyShapingSolutionController::createUI() {
     aiLayout->addStretch();
     aiPage_->setLayout(aiLayout);
     
-    manualPopup_ = new ManualLengthenLegController(app_, this);
+    manualPopup_ = new ManualLengthenLegController(app_, nullptr);
     QObject::connect(manualPopup_, &ManualLengthenLegController::stateChanged,
                      this, [this](const QString& uiAction) {
                          if (!loadingConfig_) {
@@ -931,6 +957,17 @@ void BodyShapingSettingController::createUI() {
 }
 
 BodyShapingSettingController::~BodyShapingSettingController() {
+}
+
+void BodyShapingSettingController::prepareForExit() {
+    if (tabWidget_ == nullptr) {
+        return;
+    }
+    for (int i = 0; i < tabWidget_->count(); ++i) {
+        if (auto* sln = qobject_cast<BodyShapingSolutionController*>(tabWidget_->widget(i))) {
+            sln->prepareForExit();
+        }
+    }
 }
 
 void BodyShapingSettingController::switchLanguage() {
