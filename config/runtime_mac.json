@@ -6,9 +6,9 @@
     "runtime": {
       "provider": "github_release",
       "repository": "cicibananapie/CiciBeauty",
-      "tag": "runtime-macos-1.1.1",
-      "asset": "cici-runtime-macos-1.1.1.tar.gz",
-      "sha256": "b4e68356117c9c3b1f6d9cb26377f83d4dd69f57ae1a3f7846507c1fb56cc3dd",
+      "tag": "runtime-macos-1.2.0",
+      "asset": "cici-runtime-macos-1.2.0.tar.gz",
+      "sha256": "e22788169e14bb739b2e5ef7e8c419da2434e73a993064ab4c6cfc3dd0895bea",
       "archive": "tar.gz",
       "install": [
         {
