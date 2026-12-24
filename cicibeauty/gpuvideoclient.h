@@ -40,6 +40,7 @@ private:
     std::vector<std::unique_ptr<Pair>> retired_;
 #if CICI_OS_MACOS
     gs_texrender_t* capture_ = nullptr;
+    uint32_t copyFbo_ = 0;
 #elif CICI_OS_WINDOWS
 #else
 #error "Unsupported platform"

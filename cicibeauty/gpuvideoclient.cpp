@@ -26,6 +26,63 @@ constexpr std::size_t kRetiredPairLogThreshold = 3;
 #if CICI_OS_MACOS
 constexpr auto kFormat = GS_BGRA;
 constexpr auto kBackend = GpuBackend::IOSurface;
+
+bool copyMacTexture(GLuint& copyFbo, gs_texture_t* dst, bool dstIsIOSurface, gs_texture_t* src,
+                    bool srcIsIOSurface) {
+    if (!dst || !src) {
+        return false;
+    }
+    if (gs_texture_get_color_format(dst) == gs_texture_get_color_format(src)) {
+        gs_copy_texture(dst, src);
+        return true;
+    }
+    const auto* srcObj = static_cast<const GLuint*>(gs_texture_get_obj(src));
+    const auto* dstObj = static_cast<const GLuint*>(gs_texture_get_obj(dst));
+    if (!srcObj || !dstObj || !*srcObj || !*dstObj) {
+        return false;
+    }
+    const GLenum srcTarget = srcIsIOSurface ? GL_TEXTURE_RECTANGLE : GL_TEXTURE_2D;
+    const GLenum dstTarget = dstIsIOSurface ? GL_TEXTURE_RECTANGLE : GL_TEXTURE_2D;
+    const GLenum dstBindingQuery = dstIsIOSurface ? GL_TEXTURE_BINDING_RECTANGLE : GL_TEXTURE_BINDING_2D;
+    const auto width = static_cast<GLsizei>(gs_texture_get_width(dst));
+    const auto height = static_cast<GLsizei>(gs_texture_get_height(dst));
+
+    if (!copyFbo) {
+        glGenFramebuffers(1, &copyFbo);
+        if (!copyFbo) {
+            return false;
+        }
+    }
+
+    GLint prevReadFbo = 0;
+    GLint prevReadBuf = 0;
+    GLint prevDstTex = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevReadFbo);
+    glGetIntegerv(GL_READ_BUFFER, &prevReadBuf);
+    glGetIntegerv(dstBindingQuery, &prevDstTex);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, copyFbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, srcTarget, *srcObj, 0);
+    glReadBuffer(GL_COLOR_ATTACHMENT0);
+    const bool complete = glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!complete) {
+        LogWarn << "copyMacTexture FBO incomplete status=" << glCheckFramebufferStatus(GL_READ_FRAMEBUFFER)
+                << " srcIOSurf=" << srcIsIOSurface << " dstIOSurf=" << dstIsIOSurface
+                << " srcFmt=" << static_cast<int>(gs_texture_get_color_format(src))
+                << " dstFmt=" << static_cast<int>(gs_texture_get_color_format(dst)) << logEnd;
+    }
+    if (complete) {
+        glBindTexture(dstTarget, *dstObj);
+        glCopyTexSubImage2D(dstTarget, 0, 0, 0, 0, 0, width, height);
+        glBindTexture(dstTarget, static_cast<GLuint>(prevDstTex));
+    }
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, srcTarget, 0, 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prevReadFbo));
+    if (prevReadFbo != 0) {
+        glReadBuffer(static_cast<GLenum>(prevReadBuf));
+    }
+    return complete;
+}
 #elif CICI_OS_WINDOWS
 constexpr auto kFormat = GS_RGBA;
 constexpr auto kBackend = GpuBackend::D3D11;
@@ -161,7 +218,10 @@ struct GpuVideoClient::Pair {
             }
             const auto format = gs_texture_get_color_format(outputs[i]);
 #if CICI_OS_MACOS
-            const bool compatibleFormat = format == kFormat;
+            // OBS 30/31 reports GS_BGRA for BGRA IOSurface textures; OBS 32/33 may report
+            // GS_BGRA_UNORM or raw GL_BGRA (0x80E1) due to an upstream libobs-opengl bug.
+            const bool compatibleFormat = format == GS_BGRA || format == GS_BGRA_UNORM ||
+                                          static_cast<uint32_t>(format) == GL_BGRA;
 #elif CICI_OS_WINDOWS
             // OBS distinguishes typeless RGBA resources from MRE's UNORM resources.
             // Both support the same RGBA8 copy into the local display texture.
@@ -170,6 +230,7 @@ struct GpuVideoClient::Pair {
 #error "Unsupported platform"
 #endif
             if (!compatibleFormat) {
+                LogWarn << "importOutput incompatible format=" << static_cast<int>(format) << logEnd;
                 return false;
             }
         }
@@ -243,6 +304,10 @@ void GpuVideoClient::close() {
 #if CICI_OS_MACOS
     if (capture_) {
         gs_texrender_destroy(std::exchange(capture_, nullptr));
+    }
+    if (copyFbo_) {
+        GLuint fbo = std::exchange(copyFbo_, 0);
+        glDeleteFramebuffers(1, &fbo);
     }
 #elif CICI_OS_WINDOWS
 #else
@@ -358,10 +423,16 @@ void GpuVideoClient::receiveResults() {
                                 ? gs_texture_create(current_->width, current_->height, kFormat, 1, nullptr,
                                                     GS_RENDER_TARGET)
                                 : displayed_;
-        if (destination) {
-            gs_copy_texture(destination, current_->outputs[m.slot]);
-        }
         bool ok = true;
+        if (destination) {
+#if CICI_OS_MACOS
+            ok = copyMacTexture(copyFbo_, destination, false, current_->outputs[m.slot], true);
+#elif CICI_OS_WINDOWS
+            gs_copy_texture(destination, current_->outputs[m.slot]);
+#else
+#error "Unsupported platform"
+#endif
+        }
 #if CICI_OS_MACOS
         glFinish(); // Complete the shared-texture read before releasing its lease.
 #elif CICI_OS_WINDOWS
@@ -504,11 +575,11 @@ void GpuVideoClient::submitInput(obs_source_t* filter, uint32_t w, uint32_t h, u
             capture_ = gs_texrender_create(kFormat, GS_ZS_NONE);
         }
         gs_texrender_reset(capture_);
-        const bool ok = gs_texrender_begin(capture_, w, h);
+        bool ok = gs_texrender_begin(capture_, w, h);
         if (ok) {
             drawFilterInput(filter, w, h);
             gs_texrender_end(capture_);
-            gs_copy_texture(input, gs_texrender_get_texture(capture_));
+            ok = copyMacTexture(copyFbo_, input, true, gs_texrender_get_texture(capture_), false);
             glFinish(); // publish only after IOSurface writes finish
         }
 #elif CICI_OS_WINDOWS
