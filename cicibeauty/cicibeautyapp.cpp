@@ -267,6 +267,7 @@ CiciBeautyApp::CiciBeautyApp() : QObject(nullptr) {
 
 CiciBeautyApp::~CiciBeautyApp() {
     stopGlobalServices();
+    filters_.clear();
     if (g_app == this) {
         g_app = nullptr;
     }
@@ -325,10 +326,9 @@ CiciBeautyFilterInstance* CiciBeautyApp::findFilterInstance(
 void CiciBeautyApp::destroyFilterInstanceOnUiThread(CiciBeautyFilterInstance* instance) {
     assert(instance != nullptr);
     QCoreApplication* qtApp = QCoreApplication::instance();
-    assert(qtApp != nullptr);
 
-    if (QThread::currentThread() == qtApp->thread()) {
-	    instance->detachObsBindings();
+    if (qtApp == nullptr || QThread::currentThread() == qtApp->thread()) {
+        instance->detachObsBindings();
         destroyFilterInstance(instance);
         return;
     }
@@ -967,7 +967,15 @@ void CiciBeautyApp::stopGlobalServices() {
         setCurrentInstance(nullptr);
     });
     runShutdownPhase("filters", [this]() {
-        filters_.clear();
+        // Detach OBS/GPU/IPC bindings before stopping luma, but do NOT delete
+        // CiciBeautyFilterInstance objects here. OBS may still hold raw
+        // context.data pointers on delayed-release sources (e.g., via
+        // OBSBasicPreview::stretchItem) and invoke onFilterDestroy() after
+        // QApplication::aboutToQuit. Instances are deleted in onFilterDestroy(),
+        // with filters_.clear() in onUnLoad() / ~CiciBeautyApp() as fallback.
+        for (const auto& instance : filters_) {
+            instance->detachObsBindings();
+        }
     });
     runShutdownPhase("updater", [this]() {
         updater_.reset();
@@ -1467,6 +1475,7 @@ void CiciBeautyApp::onUnLoad() {
         LogError << "Removed source guard was not stopped before unload" << logEnd;
     }
     stopGlobalServices();
+    filters_.clear();
 }
 
 void CiciBeautyApp::onLocaleChanged(const char* locale) {
