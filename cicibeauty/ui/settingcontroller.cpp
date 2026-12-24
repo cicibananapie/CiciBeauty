@@ -685,13 +685,12 @@ void SettingController::loadSettingConfig(const std::u8string& sourceUuid) {
 
 void SettingController::applySettingPatch(const nlohmann::json& patch) {
     const std::u8string sourceUuid = selectedSourceUuid();
-    assert(!sourceUuid.empty());
     if (sourceUuid.empty()) {
+        LogWarn << "SettingController::applySettingPatch ignored: selected source is empty" << logEnd;
         return;
     }
 
     auto* model = app_->filterModel();
-    assert(model != nullptr);
     if (model == nullptr) {
         LogWarn << "SettingController::applySettingPatch ignored: filter model is null"
                 << " source_uuid=" << sourceUuid << logEnd;
