@@ -77,28 +77,26 @@ QLabel* createPageDescription(const QString& text, QWidget* parent) {
 
 QPushButton* createPageButton(const QString& text, QWidget* parent) {
     auto* button = new QPushButton(text, parent);
-    button->setMinimumWidth(132);
+    button->setMinimumWidth(164);
     button->setFixedHeight(42);
     button->setCursor(Qt::PointingHandCursor);
     button->setStyleSheet(QStringLiteral(
         "QPushButton {"
         "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
-        "                              stop: 0 #8A6728, stop: 1 #674A18);"
-        "  color: #FFF7DC;"
-        "  border: 1px solid #B08A43;"
-        "  border-radius: 5px;"
-        "  padding: 0 22px;"
+        "                              stop: 0 #F7D98C, stop: 1 #E5AE47);"
+        "  color: #1F1605;"
+        "  border: none;"
+        "  border-radius: 8px;"
+        "  padding: 0 26px;"
         "  font-size: 14px;"
-        "  font-weight: 500;"
+        "  font-weight: 700;"
         "}"
         "QPushButton:hover {"
         "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
-        "                              stop: 0 #9B7733, stop: 1 #765720);"
-        "  border-color: #C9A45B;"
+        "                              stop: 0 #FFE49E, stop: 1 #F0BC58);"
         "}"
         "QPushButton:pressed {"
-        "  background-color: #5C4217;"
-        "  border-color: #947238;"
+        "  background-color: #D49B35;"
         "}"));
     return button;
 }
@@ -121,17 +119,25 @@ SubscriptionTipWidget::SubscriptionTipWidget(GlobalModel* app, QWidget* parent)
     messageLabel_->setStyleSheet(QStringLiteral(
         "color: #F3D38A; border: none; background-color: transparent;"));
 
-    actionButton_ = new QPushButton(tr("Upgrade Now"), this);
+    actionButton_ = new QPushButton(tr("\u2726 Unlock Cici VIP"), this);
     actionButton_->setCursor(Qt::PointingHandCursor);
     actionButton_->setStyleSheet(QStringLiteral(
         "QPushButton {"
-        "  color: #58C7FF;"
-        "  background-color: transparent;"
+        "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
+        "                              stop: 0 #F7D98C, stop: 1 #E5AE47);"
+        "  color: #1F1605;"
         "  border: none;"
-        "  padding: 4px 8px;"
+        "  border-radius: 6px;"
+        "  padding: 6px 14px;"
+        "  font-size: 12px;"
+        "  font-weight: 700;"
         "}"
         "QPushButton:hover {"
-        "  color: #8AD8FF;"
+        "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
+        "                              stop: 0 #FFE49E, stop: 1 #F0BC58);"
+        "}"
+        "QPushButton:pressed {"
+        "  background-color: #D49B35;"
         "}"));
 
     closeButton_ = new QPushButton(QStringLiteral("\u00d7"), this);
@@ -216,7 +222,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
         }
         messageLabel_->setText(
             tr("Tomorrow your trial will include a watermark. Upgrade to keep watermark-free effects."));
-        actionButton_->setText(tr("Upgrade Now"));
+        actionButton_->setText(tr("\u2726 Remove Watermark"));
         closeButton_->show();
         show();
         return;
@@ -228,7 +234,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
             messageLabel_->setText(
                 tr("Watermark trial · %1 days left. Upgrade to remove the watermark.").arg(days));
         }
-        actionButton_->setText(tr("Upgrade Now"));
+        actionButton_->setText(tr("\u2726 Remove Watermark"));
         closeButton_->show();
         show();
         return;
@@ -237,7 +243,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
         const uint32_t remainingMin = remainingSec > 0 ? (remainingSec + 59) / 60 : 1;
         messageLabel_->setText(
             tr("Daily free · %1 min left (with watermark).").arg(remainingMin));
-        actionButton_->setText(tr("Upgrade Now"));
+        actionButton_->setText(tr("\u2726 Unlock Unlimited"));
         closeButton_->show();
         show();
         return;
@@ -245,7 +251,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
     case SubscriptionType::DailyFreeExhausted:
         messageLabel_->setText(
             tr("Daily free time used up. Upgrade for unlimited watermark-free use."));
-        actionButton_->setText(tr("Upgrade Now"));
+        actionButton_->setText(tr("\u2726 Unlock Unlimited"));
         closeButton_->hide();
         show();
         return;
@@ -265,7 +271,7 @@ void SubscriptionTipWidget::updateSubscriptionState() {
                     .arg(typeName)
                     .arg(days));
         }
-        actionButton_->setText(tr("Renew Now"));
+        actionButton_->setText(tr("\u2726 Renew VIP"));
         closeButton_->show();
         show();
         return;
@@ -315,14 +321,14 @@ void PurchasePromptPage::setSubscriptionType(SubscriptionType type) {
         titleLabel_->setText(tr("Daily Free Time Used Up"));
         descriptionLabel_->setText(
             tr("Upgrade to Cici VIP for unlimited watermark-free beauty tools, AI effects, effect assets, and saved presets."));
-        purchaseButton_->setText(tr("Upgrade Now"));
+        purchaseButton_->setText(tr("\u2726 Unlock Unlimited"));
         return;
     }
 
     titleLabel_->setText(tr("Upgrade to Cici VIP"));
     descriptionLabel_->setText(
         tr("Subscribe to use advanced beauty tools, AI effects, effect assets, and saved presets."));
-    purchaseButton_->setText(tr("Subscribe Now"));
+    purchaseButton_->setText(tr("\u2726 Unlock Cici VIP"));
 }
 
 PaymentPendingPage::PaymentPendingPage(QWidget* parent)

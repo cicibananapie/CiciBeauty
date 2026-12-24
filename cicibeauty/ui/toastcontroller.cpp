@@ -125,15 +125,12 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
 
     enum ToastBit : uint8_t {
         BitStage1Ending = 1 << 0,
-        BitStage2 = 1 << 1,
-        BitStage3Start = 1 << 2,
         BitStage3TwoMin = 1 << 3,
         BitStage3Exhausted = 1 << 4,
     };
 
     uint8_t bit = 0;
     ToastRequest req;
-    req.actionText = tr("Upgrade Now");
     req.autoHideMs = 8000;
 
     if (status.type == SubscriptionType::FreeTrial && status.daysBeforeExpire == 1) {
@@ -141,17 +138,10 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
         req.tone = ToastTone::Info;
         req.title = tr("Free Trial Ending Soon");
         req.message = tr("Tomorrow your trial will include a Cici Beauty watermark. Upgrade to keep watermark-free effects.");
-    } else if (status.type == SubscriptionType::WatermarkTrial) {
-        bit = BitStage2;
-        req.tone = ToastTone::Warning;
-        req.title = tr("Watermark Trial Active");
-        req.message = status.daysBeforeExpire <= 1
-            ? tr("1 day left in your watermark trial. Upgrade to remove the watermark.")
-            : tr("%1 days left in your watermark trial. Upgrade to remove the watermark.")
-                  .arg(status.daysBeforeExpire);
+        req.actionText = tr("\u2726 Remove Watermark");
     } else if (status.type == SubscriptionType::DailyFree) {
         constexpr uint8_t kStage3Bits =
-            BitStage3Start | BitStage3TwoMin | BitStage3Exhausted;
+            BitStage3TwoMin | BitStage3Exhausted;
         // Within the same day, dailyRemainingSeconds only decreases. A jump back up
         // (or returning from DailyFreeExhausted) means the daily quota rolled over to
         // a new day in the same OBS session, so clear all Stage 3 dedup bits.
@@ -170,15 +160,7 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
             req.autoHideMs = 10000;
             req.title = tr("2 Minutes Left Today");
             req.message = tr("Your daily free beauty time will end soon. Upgrade to Cici VIP for uninterrupted effects.");
-        } else {
-            bit = BitStage3Start;
-            const uint32_t remMin = status.dailyRemainingSeconds > 0
-                ? (status.dailyRemainingSeconds + 59) / 60
-                : 10;
-            req.tone = ToastTone::Info;
-            req.title = tr("Daily Free Mode");
-            req.message = tr("You have %1 min of watermarked beauty effects today. Upgrade anytime for unlimited use.")
-                              .arg(remMin);
+            req.actionText = tr("\u2726 Unlock Unlimited");
         }
     } else if (status.type == SubscriptionType::DailyFreeExhausted) {
         lastDailyRemainingSeconds_ = 0;
@@ -187,6 +169,7 @@ void ToastController::syncSubscriptionStatus(const SubscriptionStatus& status,
         req.autoHideMs = 10000;
         req.title = tr("Daily Free Time Used Up");
         req.message = tr("Beauty effects are paused for today. Upgrade to Cici VIP to resume immediately.");
+        req.actionText = tr("\u2726 Unlock Unlimited");
     }
 
     if (bit == 0 || (shownSubscriptionToastMask_ & bit) != 0) {

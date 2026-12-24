@@ -52,7 +52,7 @@ ContextBarEntryButton::ContextBarEntryButton(QWidget* parent)
     setAutoDefault(false);
     setDefault(false);
     setCursor(Qt::PointingHandCursor);
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     setMinimumSize(kMinimumButtonWidth, kMinimumButtonHeight);
     setMaximumWidth(kMaximumButtonWidth);
 
@@ -84,14 +84,15 @@ ContextBarEntryButton::ContextBarEntryButton(QWidget* parent)
     statusContainer_ = new QWidget(this);
     statusContainer_->setObjectName(QStringLiteral("ciciContextStatusContainer"));
     statusContainer_->setAttribute(Qt::WA_StyledBackground, true);
-    statusContainer_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    statusContainer_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     statusContainer_->setFixedHeight(kStatusHeight);
+    statusContainer_->setMinimumWidth(0);
     statusContainer_->setMaximumWidth(kMaximumStatusWidth);
 
     statusLabel_ = new MarqueeLabel(statusContainer_);
     statusLabel_->setObjectName(QStringLiteral("ciciContextStatusLabel"));
     statusLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    statusLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    statusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     auto* statusLayout = new QHBoxLayout(statusContainer_);
     statusLayout->setContentsMargins(kStatusHorizontalMargin, 0,
@@ -104,8 +105,8 @@ ContextBarEntryButton::ContextBarEntryButton(QWidget* parent)
     layout->setContentsMargins(kHorizontalMargin, 0, kHorizontalMargin, 0);
     layout->setSpacing(kStatusSpacing);
     layout->setAlignment(Qt::AlignCenter);
-    layout->addWidget(brandContainer);
-    layout->addWidget(statusContainer_);
+    layout->addWidget(brandContainer, 0);
+    layout->addWidget(statusContainer_, 1);
 
     setAccessibleName(brandLabel_->text());
     updateStatusColor();
@@ -133,7 +134,8 @@ void ContextBarEntryButton::setStatus(const QString& text, const StatusColors& c
     statusColors_ = colors;
     if (text.isEmpty()) {
         statusLabel_->clear();
-        statusContainer_->setFixedWidth(0);
+        statusContainer_->setMinimumWidth(0);
+        statusContainer_->setMaximumWidth(0);
         statusContainer_->hide();
     }
     else {
@@ -145,7 +147,8 @@ void ContextBarEntryButton::setStatus(const QString& text, const StatusColors& c
     updateStatusColor();
     if (!text.isEmpty()) {
         statusLabel_->ensurePolished();
-        statusContainer_->setFixedWidth(statusAreaWidthForLabel(statusLabel_));
+        statusContainer_->setMinimumWidth(0);
+        statusContainer_->setMaximumWidth(statusAreaWidthForLabel(statusLabel_));
         statusContainer_->show();
     }
     statusContainer_->updateGeometry();
@@ -181,6 +184,12 @@ QSize ContextBarEntryButton::sizeHint() const {
     const int height = (std::max)(QPushButton::sizeHint().height(),
                                   kMinimumButtonHeight);
     return QSize((std::max)(width, kMinimumButtonWidth), height);
+}
+
+QSize ContextBarEntryButton::minimumSizeHint() const {
+    const int height = (std::max)(QPushButton::sizeHint().height(),
+                                  kMinimumButtonHeight);
+    return QSize(kMinimumButtonWidth, height);
 }
 
 void ContextBarEntryButton::paintEvent(QPaintEvent* event) {

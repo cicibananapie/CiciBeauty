@@ -21,8 +21,9 @@
 
 namespace {
 
-constexpr int kToastWidth = 348;
-constexpr int kCornerRadius = 10;
+constexpr int kToastWidth = 320;
+constexpr int kMinToastHeight = 88;
+constexpr int kCornerRadius = 12;
 constexpr int kAccentBarWidth = 4;
 constexpr int kFadeInDurationMs = 160;
 constexpr int kFadeOutDurationMs = 180;
@@ -39,42 +40,25 @@ QColor accentColorForTone(ToastTone tone) {
     return QColor(0x5B, 0x9B, 0xF8);
 }
 
-QString actionButtonStyleForTone(ToastTone tone) {
-    QString bg;
-    QString hover;
-    QString text;
-    switch (tone) {
-    case ToastTone::Info:
-        bg = QStringLiteral("#3B82F6");
-        hover = QStringLiteral("#2563EB");
-        text = QStringLiteral("#FFFFFF");
-        break;
-    case ToastTone::Warning:
-        bg = QStringLiteral("#D97706");
-        hover = QStringLiteral("#B45309");
-        text = QStringLiteral("#FFFFFF");
-        break;
-    case ToastTone::Urgent:
-        bg = QStringLiteral("#DC2626");
-        hover = QStringLiteral("#B91C1C");
-        text = QStringLiteral("#FFFFFF");
-        break;
-    }
-
+QString actionButtonStyleForTone(ToastTone /*tone*/) {
     return QStringLiteral(
-               "QPushButton#toastActionButton {"
-               "  background-color: %1;"
-               "  color: %3;"
-               "  border: none;"
-               "  border-radius: 6px;"
-               "  padding: 5px 12px;"
-               "  font-size: 12px;"
-               "  font-weight: 600;"
-               "}"
-               "QPushButton#toastActionButton:hover {"
-               "  background-color: %2;"
-               "}")
-        .arg(bg, hover, text);
+        "QPushButton#toastActionButton {"
+        "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
+        "                              stop: 0 #F7D98C, stop: 1 #E5AE47);"
+        "  color: #1F1605;"
+        "  border: none;"
+        "  border-radius: 6px;"
+        "  padding: 6px 14px;"
+        "  font-size: 12px;"
+        "  font-weight: 700;"
+        "}"
+        "QPushButton#toastActionButton:hover {"
+        "  background: qlineargradient(x1: 0, y1: 0, x2: 1, y2: 0,"
+        "                              stop: 0 #FFE49E, stop: 1 #F0BC58);"
+        "}"
+        "QPushButton#toastActionButton:pressed {"
+        "  background-color: #D49B35;"
+        "}");
 }
 
 } // namespace
@@ -92,7 +76,7 @@ FloatingToastWidget::FloatingToastWidget(QWidget* parent, Qt::WindowFlags flags)
     titleLabel_->setTextFormat(Qt::PlainText);
     titleLabel_->setWordWrap(true);
     titleLabel_->setStyleSheet(QStringLiteral(
-        "QLabel#toastTitleLabel { color: #F9FAFB; font-size: 13px; font-weight: 600; background: transparent; }"));
+        "QLabel#toastTitleLabel { color: #F9FAFB; font-size: 14px; font-weight: 600; background: transparent; }"));
     titleLabel_->hide();
 
     closeButton_ = new QPushButton(QStringLiteral("\u00D7"), this);
@@ -122,7 +106,7 @@ FloatingToastWidget::FloatingToastWidget(QWidget* parent, Qt::WindowFlags flags)
     messageLabel_->setTextFormat(Qt::PlainText);
     messageLabel_->setWordWrap(true);
     messageLabel_->setStyleSheet(QStringLiteral(
-        "QLabel#toastMessageLabel { color: #D1D5DB; font-size: 12px; background: transparent; }"));
+        "QLabel#toastMessageLabel { color: #D1D5DB; font-size: 13px; background: transparent; }"));
 
     actionButton_ = new QPushButton(this);
     actionButton_->setObjectName(QStringLiteral("toastActionButton"));
@@ -144,13 +128,13 @@ FloatingToastWidget::FloatingToastWidget(QWidget* parent, Qt::WindowFlags flags)
     headerLayout->addWidget(closeButton_, 0, Qt::AlignTop | Qt::AlignRight);
 
     auto* footerLayout = new QHBoxLayout();
-    footerLayout->setContentsMargins(0, 4, 0, 0);
+    footerLayout->setContentsMargins(0, 6, 0, 0);
     footerLayout->addStretch(1);
     footerLayout->addWidget(actionButton_);
 
     auto* rootLayout = new QVBoxLayout(this);
-    rootLayout->setContentsMargins(16, 12, 12, 12);
-    rootLayout->setSpacing(6);
+    rootLayout->setContentsMargins(18, 16, 14, 16);
+    rootLayout->setSpacing(8);
     rootLayout->addLayout(headerLayout);
     rootLayout->addWidget(messageLabel_);
     rootLayout->addLayout(footerLayout);
@@ -195,7 +179,7 @@ void FloatingToastWidget::setContent(ToastTone tone, const QString& title, const
     if (layout() != nullptr) {
         layout()->activate();
     }
-    const int targetHeight = (std::max)(minimumSizeHint().height(), sizeHint().height());
+    const int targetHeight = (std::max)(kMinToastHeight, (std::max)(minimumSizeHint().height(), sizeHint().height()));
     setFixedSize(kToastWidth, (std::max)(1, targetHeight));
     update();
 }

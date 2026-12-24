@@ -2276,6 +2276,14 @@ All CiciBeauty parameters and custom presets for this source will be reset. Favo
         <source>Your live output is not affected. Settings are temporarily unavailable.</source>
         <translation>當前直播畫面不受影響，設置項暫時不可調整。</translation>
     </message>
+    <message>
+        <source>✦ Unlock Unlimited</source>
+        <translation>✦ 解鎖無限暢用</translation>
+    </message>
+    <message>
+        <source>✦ Unlock Cici VIP</source>
+        <translation>✦ 解鎖 Cici VIP</translation>
+    </message>
 </context>
 <context>
     <name>PaymentPendingPage</name>
@@ -2353,6 +2361,33 @@ All CiciBeauty parameters and custom presets for this source will be reset. Favo
     <message>
         <source>Your %1 membership expires in %2 days.</source>
         <translation>您的%1會員將在%2天後到期。</translation>
+    </message>
+    <message>
+        <source>✦ Remove Watermark</source>
+        <translation>✦ 去除浮水印</translation>
+    </message>
+    <message>
+        <source>✦ Unlock Unlimited</source>
+        <translation>✦ 解鎖無限暢用</translation>
+    </message>
+    <message>
+        <source>✦ Unlock Cici VIP</source>
+        <translation>✦ 解鎖 Cici VIP</translation>
+    </message>
+    <message>
+        <source>✦ Renew VIP</source>
+        <translation>✦ 立即續費</translation>
+    </message>
+</context>
+<context>
+    <name>ToastController</name>
+    <message>
+        <source>✦ Remove Watermark</source>
+        <translation>✦ 去除浮水印</translation>
+    </message>
+    <message>
+        <source>✦ Unlock Unlimited</source>
+        <translation>✦ 解鎖無限暢用</translation>
     </message>
 </context>
 </TS>
