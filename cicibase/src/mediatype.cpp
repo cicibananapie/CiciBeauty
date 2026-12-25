@@ -12,8 +12,10 @@
 
 namespace {
 
-constexpr std::array<std::u8string_view, 5> kImageExtensions = {
-    u8".png", u8".jpg", u8".jpeg", u8".bmp", u8".gif",
+constexpr std::array<std::u8string_view, 12> kImageExtensions = {
+    u8".png", u8".jpg", u8".jpeg", u8".jfif",
+    u8".webp", u8".heic", u8".heif", u8".avif",
+    u8".bmp", u8".gif", u8".tif", u8".tiff",
 };
 
 constexpr std::array<std::u8string_view, 4> kVideoExtensions = {

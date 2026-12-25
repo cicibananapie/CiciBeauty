@@ -89,9 +89,9 @@ of this Software are embedded into a machine-executable object form of such
 source code, you may redistribute such embedded portions in such object form
 without including the above copyright and permission notices.
 
-## stb_image, stb_image_write, stb_image_resize2
+## stb_image_resize2
 
-Source: `../3rd/include/stb/`
+Source: `../3rd/include/stb/stb_image_resize2.h`
 
 The MIT alternative is used for these headers. The original dual-license
 notice follows.

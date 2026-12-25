@@ -33,6 +33,7 @@ set(base_FILES
     src/obscompat.cpp
     src/misc.cpp
     src/stbimageimpl.cpp
+    src/imagecodec_internal.h
     src/imageutility.cpp
     src/mediatype.cpp
     src/gcd.cpp
@@ -46,9 +47,9 @@ set(base_FILES
 )
 
 if(CICI_OS_MACOS)
-    list(APPEND base_FILES macos/cicilocale.mm)
+    list(APPEND base_FILES macos/cicilocale.mm macos/imagecodec_mac.mm)
 elseif(CICI_OS_WINDOWS)
-    list(APPEND base_FILES windows/cicilocale.cpp include/dxgiutils.h windows/dxgiutils.cpp)
+    list(APPEND base_FILES windows/cicilocale.cpp windows/imagecodec_win.cpp include/dxgiutils.h windows/dxgiutils.cpp)
 endif()
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${base_FILES})
 
@@ -74,12 +75,16 @@ foreach(target IN LISTS base_TARGETS)
         ARCHIVE_OUTPUT_DIRECTORY "${CICI_ARCHIVE_OUTPUT_ROOT}"
     )
     if(CICI_OS_MACOS)
-        target_link_libraries(${target} PRIVATE "-framework Foundation")
+        target_link_libraries(${target} PRIVATE
+            "-framework Foundation"
+            "-framework CoreGraphics"
+            "-framework ImageIO"
+        )
         set_target_properties(${target} PROPERTIES
             XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
         )
     elseif(CICI_OS_WINDOWS)
-        target_link_libraries(${target} PRIVATE shell32 ole32 user32 dxgi)
+        target_link_libraries(${target} PRIVATE shell32 ole32 user32 dxgi windowscodecs)
     endif()
 endforeach()
 

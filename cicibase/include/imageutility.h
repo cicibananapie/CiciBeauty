@@ -4,42 +4,74 @@
 
 #pragma once
 
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 #include <string>
+#include <vector>
 
-#include "stb/stb_image.h"
-#include "stb/stb_image_write.h"
-#include "stb/stb_image_resize2.h"
+enum class ImageEncodeFormat {
+    Png,
+    Jpeg,
+};
 
-class StbImage {
+struct DecodedImage {
+    std::vector<uint8_t> rgba;  // Straight (non-premultiplied) sRGB RGBA8, EXIF orientation applied.
+    uint32_t width = 0;
+    uint32_t height = 0;
+
+    bool valid() const {
+        return width > 0 && height > 0 &&
+               rgba.size() == static_cast<size_t>(width) * static_cast<size_t>(height) * 4u;
+    }
+};
+
+class CiciImage {
 public:
-	StbImage(const char8_t *file);
-    StbImage(const std::u8string& file): StbImage(file.c_str()) {}
-    ~StbImage();
-    
-public:
+    using FallbackDecoder = bool (*)(const uint8_t* data, size_t size, DecodedImage& out);
+
+    CiciImage() = default;
+    explicit CiciImage(const char8_t* file);
+    explicit CiciImage(const std::u8string& file) : CiciImage(file.c_str()) {}
+    ~CiciImage() = default;
+
     bool load();
-	void store(const char8_t *file);
-    void store(const std::u8string& file) { store(file.c_str()); }
-    StbImage resizeTo(uint32_t newW, uint32_t newH);
+    bool loadFromMemory(const uint8_t* data, size_t size);
+
+    static bool isReadable(const char8_t* file);
+    static bool isReadable(const std::u8string& file) { return isReadable(file.c_str()); }
+
+    bool store(const char8_t* file,
+               ImageEncodeFormat format = ImageEncodeFormat::Png,
+               int jpegQuality = 90) const;
+    bool store(const std::u8string& file,
+               ImageEncodeFormat format = ImageEncodeFormat::Png,
+               int jpegQuality = 90) const {
+        return store(file.c_str(), format, jpegQuality);
+    }
+
+    CiciImage resizeTo(uint32_t newW, uint32_t newH) const;
     void resizeSelf(uint32_t newW, uint32_t newH);
-    
-    bool isValid() const {return img_ != nullptr;};
+
+    bool isValid() const { return !img_.empty() && width_ > 0 && height_ > 0; }
     uint32_t width() const;
     uint32_t height() const;
     uint32_t channel() const;
-    uint8_t* image() const;
-    
-public:
-    static void resize(const uint8_t* src, int32_t srcW, int32_t srcH, uint8_t* dst, int32_t dstW, int32_t dstH);
-    
+    uint8_t* image();
+    const uint8_t* image() const;
+
+    static void resize(const uint8_t* src, int32_t srcW, int32_t srcH,
+                       uint8_t* dst, int32_t dstW, int32_t dstH);
+
+    static void registerFallbackDecoder(FallbackDecoder decoder);
+    static void clearFallbackDecoders();
+
 private:
     std::u8string file_;
-    uint8_t* img_ = nullptr;    //allocated by stb_image_loadxxx, must be destroyed by stbi_image_free!!
-    int32_t width_ = 0;
-    int32_t height_ = 0;
-    uint8_t* img2_ = nullptr;   //allocated by malloc when been resized, must be destroyed by free!!
-    int32_t width2_ = 0;
-    int32_t height2_ = 0;
-    int32_t channel_ = 0;
+    std::vector<uint8_t> img_;
+    uint32_t width_ = 0;
+    uint32_t height_ = 0;
+    std::vector<uint8_t> img2_;
+    uint32_t width2_ = 0;
+    uint32_t height2_ = 0;
+    uint32_t channel_ = 4;
 };
