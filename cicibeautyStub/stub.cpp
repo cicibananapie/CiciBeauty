@@ -87,8 +87,20 @@ bool entryModulePath(const std::filesystem::path& p, std::vector<std::u8string>&
     auto p1 = p / kConfigFileName1;
     std::u8string ciciPath;
     if (!readTrimmedTextFile(p1, ciciPath)) {
+#if CICI_OS_WINDOWS
+        // When loaded from legacy <plugin>/bin/64bit/ on OBS < 33, cicibeautyconfig lives at <plugin>/.
+        auto rootConfig = p.parent_path().parent_path() / kConfigFileName1;
+        if (!readTrimmedTextFile(rootConfig, ciciPath)) {
+            LogError << "readTrimmedTextFile failed:" << p1.u8string()
+                     << " and fallback:" << rootConfig.u8string() << logEnd;
+            return false;
+        }
+#elif CICI_OS_MACOS
         LogError<<"readTrimmedTextFile failed:" <<p1.u8string()<<logEnd;
         return false;
+#else
+#error "Unsupported platform"
+#endif
     }
     
     LogInfo<<ciciPath<<logEnd;
@@ -134,6 +146,7 @@ extern "C" {
     }
 #elif CICI_OS_WINDOWS
     HMODULE soHandle;
+    HANDLE stubInstanceMutex = nullptr;
     const int RTLD_LAZY = 0;
     HMODULE dlopen2(const char8_t* path, int flag) {
         (void)flag;
@@ -208,16 +221,39 @@ extern "C" {
 		const char* dyldLibraryPath = getenv("DYLD_LIBRARY_PATH");
 		LogInfo << "DYLD_LIBRARY_PATH=" << (dyldLibraryPath != nullptr ? dyldLibraryPath : "") << logEnd;
 	#elif CICI_OS_WINDOWS
+        // Prevent double-loading in OBS 33 when both flat (<plugin>/) and legacy (<plugin>/bin/64bit/) copies exist.
+        const std::wstring mutexName = L"Local\\CiciBeautyStubLoaded_" + std::to_wstring(::GetCurrentProcessId());
+        stubInstanceMutex = ::CreateMutexW(nullptr, FALSE, mutexName.c_str());
+        if (stubInstanceMutex != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+            LogInfo << "CiciBeautyStub already loaded in this OBS process, skipping duplicate instance" << logEnd;
+            ::CloseHandle(stubInstanceMutex);
+            stubInstanceMutex = nullptr;
+            return false;
+        }
 	#else
 	#error "Unsupported platform"
 	#endif
+        auto releaseGuard = []() {
+#if CICI_OS_WINDOWS
+            if (stubInstanceMutex != nullptr) {
+                ::CloseHandle(stubInstanceMutex);
+                stubInstanceMutex = nullptr;
+            }
+#elif CICI_OS_MACOS
+#else
+#error "Unsupported platform"
+#endif
+        };
+
         if (!checkSupportedOBSVersion()) {
+            releaseGuard();
             return false;
         }
 
         std::vector<std::u8string> candidates;
         if (!entryModulePath(p, candidates)) {
             LogError<<"entryModulePath failed"<<logEnd;
+            releaseGuard();
             return false;
         }
         for (size_t i = 0; i < candidates.size(); i++) {
@@ -232,6 +268,7 @@ extern "C" {
         if (soHandle == 0) {
             LogError<<dlerror()<<logEnd;
             assert(false);
+            releaseGuard();
             return false;
         }
         
@@ -241,6 +278,7 @@ extern "C" {
             LogError<<"dlsym failed"<<logEnd;
             assert(false);
             dlclose(soHandle);
+            releaseGuard();
             return false;
         }
         
@@ -250,11 +288,15 @@ extern "C" {
             assert(false);
             dlclose(soHandle);
             soHandle = 0;
+            releaseGuard();
             return false;
         }
         
         notifyLocaleChanged();
         bool r = pCiciPlugin->onLoad();
+        if (!r) {
+            releaseGuard();
+        }
         LogInfo<<"CiciBeauty Filter load end!"<<logEnd;
         return r;
     }
@@ -272,6 +314,15 @@ extern "C" {
             dlclose(soHandle);
             soHandle = 0;
         }
+#if CICI_OS_WINDOWS
+        if (stubInstanceMutex != nullptr) {
+            ::CloseHandle(stubInstanceMutex);
+            stubInstanceMutex = nullptr;
+        }
+#elif CICI_OS_MACOS
+#else
+#error "Unsupported platform"
+#endif
         LogInfo<<"CiciBeauty Filter unload end!"<<logEnd;
     }
     
