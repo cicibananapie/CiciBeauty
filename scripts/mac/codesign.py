@@ -109,9 +109,46 @@ def codesign_file(file, identity, *, hardened_runtime=True, timestamp=True):
         _run_codesign(command, timestamp=timestamp)
         return
 
+def _framework_signing_order_key(path: Path) -> tuple[int, str]:
+    # Sign leaf libraries before libraries that depend on them (e.g. FFmpeg stack),
+    # then other .dylib files, then .so modules last.
+    name = path.name
+    ffmpeg_order = (
+        "libavutil.",
+        "libswresample.",
+        "libswscale.",
+        "libavcodec.",
+        "libavformat.",
+        "libavfilter.",
+    )
+    for idx, prefix in enumerate(ffmpeg_order):
+        if name.startswith(prefix):
+            return (idx, name)
+    if path.suffix.lower() == ".dylib":
+        return (len(ffmpeg_order), name)
+    return (len(ffmpeg_order) + 1, name)
+
+
+def _discover_framework_binaries(bundle: str) -> list[str]:
+    frameworks_dir = Path(bundle) / "Contents" / "Frameworks"
+    if not frameworks_dir.is_dir():
+        return []
+    candidates = [
+        p
+        for p in frameworks_dir.iterdir()
+        if p.is_file()
+        and not p.is_symlink()
+        and not p.name.startswith("._")
+        and p.suffix.lower() in {".dylib", ".so"}
+    ]
+    candidates.sort(key=_framework_signing_order_key)
+    return [str(p) for p in candidates]
+
+
 def codesign_bundle(bundle, identity, *, hardened_runtime=True, timestamp=True):
+    framework_files = _discover_framework_binaries(bundle)
     file_list = [
-        f"{bundle}/Contents/MacOS/ciciinstaller",
+        *framework_files,
         f"{bundle}/Contents/Helpers/cicibeautyStub.plugin/Contents/MacOS/cicibeautyStub",
         f"{bundle}/Contents/Helpers/cicibeautyStub.plugin",
         f"{bundle}/Contents/Helpers/cicirelay.app/Contents/MacOS/cicirelay",
@@ -121,16 +158,10 @@ def codesign_bundle(bundle, identity, *, hardened_runtime=True, timestamp=True):
         f"{bundle}/Contents/Helpers/cicicrashhandler",
         f"{bundle}/Contents/Helpers/ciciupdater",
         f"{bundle}/Contents/Helpers/ciciluma",
-        #f"{bundle}/Contents/Frameworks/libinner.dylib",
-        #f"{bundle}/Contents/Frameworks/libmain.dylib",
-        f"{bundle}/Contents/Frameworks/libjpeg.8.dylib",
-        f"{bundle}/Contents/Frameworks/libcrypto.3.dylib",
-        f"{bundle}/Contents/Frameworks/libcurl.4.dylib",
-        f"{bundle}/Contents/Frameworks/cicibeauty.so",
-        bundle
+        f"{bundle}/Contents/MacOS/ciciinstaller",
+        bundle,
     ]
 
-    
     for file in file_list:
         codesign_file(
             file,
