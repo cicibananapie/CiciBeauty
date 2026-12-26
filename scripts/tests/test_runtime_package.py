@@ -35,7 +35,10 @@ class RuntimePackageTests(unittest.TestCase):
         for name in ("installer/ciciinstaller.exe", "root/cicirunner.exe", "root/uninstall.exe",
                      "slot/ciciluma.dll", "slot/ciciupdater.dll",
                      "slot/cicifeedback.dll", "slot/cicirelay.dll", "slot/cicicrashreporter.dll",
-                     "slot/cicicrashhandler.dll", "slot/ciciplayer.dll", "slot/Resources/defaultsetting.json",
+                     "slot/cicicrashhandler.dll",
+                     "slot/avutil-59.dll", "slot/swresample-5.dll", "slot/swscale-8.dll",
+                     "slot/avcodec-61.dll", "slot/avformat-61.dll", "slot/avfilter-10.dll",
+                     "slot/Resources/defaultsetting.json",
                      "slot/Resources/effects/1.cici", "slot/Resources/models/model.bin"):
             file = self.runtime / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +215,8 @@ class RuntimePackageTests(unittest.TestCase):
             batch_sign_files=lambda files: events.append(("sign-payload", [Path(f).name for f in files])),
             sign_single_file=lambda file: events.append(("sign-setup", Path(file).name)),
             verify_signed_files=lambda files: events.append(("verify", [Path(f).name for f in files])),
+            is_signed=lambda path: False,
+            require_signtool=lambda: "signtool.exe",
         )
         import package
         original_zip = package.zip_tree
@@ -238,7 +243,8 @@ class RuntimePackageTests(unittest.TestCase):
     def test_missing_setup_timestamp_blocks_package_success(self):
         args, binaries = self._official_windows_inputs()
         signing = SimpleNamespace(batch_sign_files=mock.Mock(), sign_single_file=mock.Mock(),
-                                  verify_signed_files=mock.Mock(side_effect=[None, RuntimeError("setup missing timestamp")]))
+                                  verify_signed_files=mock.Mock(side_effect=[None, RuntimeError("setup missing timestamp")]),
+                                  is_signed=lambda path: False, require_signtool=lambda: "signtool.exe")
         with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), mock.patch.dict(sys.modules, {"codesign": signing}):
             with self.assertRaisesRegex(RuntimeError, "setup missing timestamp"):
                 assemble(args, binaries)

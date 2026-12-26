@@ -46,7 +46,9 @@ def validate_runtime(root: Path, *, platform: str, version: str | None = None,
                     root / "root" / "uninstall.exe"]
         required += [root / "slot" / name for name in (
             "ciciluma.dll", "ciciupdater.dll", "cicifeedback.dll", "cicirelay.dll",
-            "cicicrashreporter.dll", "cicicrashhandler.dll", "ciciplayer.dll")]
+            "cicicrashreporter.dll", "cicicrashhandler.dll",
+            "avutil-59.dll", "swresample-5.dll", "swscale-8.dll",
+            "avcodec-61.dll", "avformat-61.dll", "avfilter-10.dll")]
         resources = root / "slot" / "Resources"
         forbidden = (root / "slot" / "cicibeauty.dll", root / "slot" / "cicibeautyStub.dll")
     for file in required + [resources / "defaultsetting.json"]:

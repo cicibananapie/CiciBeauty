@@ -69,6 +69,7 @@ bool pixelNear(const uint8_t* px, uint8_t r, uint8_t g, uint8_t b, uint8_t a, in
            std::abs(static_cast<int>(px[3]) - static_cast<int>(a)) <= tol;
 }
 
+#if defined(__APPLE__)
 // Valid 1x1 lossless WebP (RIFF/WEBP/VP8L).
 constexpr uint8_t kMinimalWebp[] = {
     0x52, 0x49, 0x46, 0x46, 0x1A, 0x00, 0x00, 0x00,
@@ -101,6 +102,7 @@ constexpr uint8_t kMinimalAvif[] = {
     0x74, 0x0A, 0x05, 0x18, 0x04, 0x7D, 0xB0, 0x08, 0x32, 0x12, 0x18, 0x00, 0x00, 0x00, 0x50, 0x00,
     0x00, 0x40, 0x03, 0x52, 0xED, 0xE7, 0x17, 0xF4, 0xF3, 0x45, 0xA6, 0x20,
 };
+#endif
 
 // Builds a valid 16x16 solid-blue 32bpp BGRA ICO (accepted by both macOS ImageIO and Windows WIC).
 std::vector<uint8_t> buildBlueIco16x16() {
@@ -146,8 +148,8 @@ const std::vector<uint8_t>* gRawBootstrapPixels = nullptr;
 bool decodeRawBootstrap(const uint8_t* data, size_t size, DecodedImage& out) {
     if (gRawBootstrapPixels && size == 4 &&
         data[0] == 'R' && data[1] == 'A' && data[2] == 'W' && data[3] == '4') {
-        out.width = 4;
-        out.height = 2;
+        out.width = 16;
+        out.height = 8;
         out.rgba = *gRawBootstrapPixels;
         return true;
     }
@@ -260,21 +262,24 @@ bool testUtf8AndRoundTrip(const std::filesystem::path& dir) {
 }
 
 bool testAlphaPreservationAndExifOrientation(const std::filesystem::path& dir) {
-    // 4x2 asymmetric image:
-    // Top-left (0..1, 0): RED (240, 20, 20, 255)
-    // Top-right (2..3, 0): GREEN (20, 240, 20, 255)
-    // Bottom-left (0..1, 1): BLUE (20, 20, 240, 255)
-    // Bottom-right (2..3, 1): SEMI-TRANSPARENT ORANGE (200, 100, 40, 128)
-    std::vector<uint8_t> srcRgba(4u * 2u * 4u, 0);
+    // 16x8 asymmetric image (quadrants are 8x4 so JPEG 4:2:0 chroma subsampling
+    // does not bleed across the red/blue quadrant boundary):
+    // Top-left (0..7, 0..3): RED (240, 20, 20, 255)
+    // Top-right (8..15, 0..3): GREEN (20, 240, 20, 255)
+    // Bottom-left (0..7, 4..7): BLUE (20, 20, 240, 255)
+    // Bottom-right (8..15, 4..7): SEMI-TRANSPARENT ORANGE (200, 100, 40, 128)
+    constexpr uint32_t kWidth = 16;
+    constexpr uint32_t kHeight = 8;
+    std::vector<uint8_t> srcRgba(kWidth * kHeight * 4u, 0);
     auto setPx = [&](uint32_t x, uint32_t y, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
-        uint8_t* p = srcRgba.data() + (y * 4u + x) * 4u;
+        uint8_t* p = srcRgba.data() + (y * kWidth + x) * 4u;
         p[0] = r; p[1] = g; p[2] = b; p[3] = a;
     };
-    for (uint32_t y = 0; y < 2; ++y) {
-        for (uint32_t x = 0; x < 4; ++x) {
-            if (y == 0 && x < 2) setPx(x, y, 240, 20, 20, 255);
-            else if (y == 0 && x >= 2) setPx(x, y, 20, 240, 20, 255);
-            else if (y == 1 && x < 2) setPx(x, y, 20, 20, 240, 255);
+    for (uint32_t y = 0; y < kHeight; ++y) {
+        for (uint32_t x = 0; x < kWidth; ++x) {
+            if (y < 4 && x < 8) setPx(x, y, 240, 20, 20, 255);
+            else if (y < 4 && x >= 8) setPx(x, y, 20, 240, 20, 255);
+            else if (y >= 4 && x < 8) setPx(x, y, 20, 20, 240, 255);
             else setPx(x, y, 200, 100, 40, 128);
         }
     }
@@ -299,19 +304,19 @@ bool testAlphaPreservationAndExifOrientation(const std::filesystem::path& dir) {
         return false;
     }
     CiciImage alphaLoaded(alphaPng.u8string());
-    if (!alphaLoaded.load() || alphaLoaded.width() != 4 || alphaLoaded.height() != 2) {
+    if (!alphaLoaded.load() || alphaLoaded.width() != kWidth || alphaLoaded.height() != kHeight) {
         std::cerr << "failed to reload alpha PNG\n";
         return false;
     }
-    const uint8_t* br = alphaLoaded.image() + (1u * 4u + 3u) * 4u;
+    const uint8_t* br = alphaLoaded.image() + ((kHeight - 1u) * kWidth + (kWidth - 1u)) * 4u;
     if (!pixelNear(br, 200, 100, 40, 128, 3)) {
         std::cerr << "semi-transparent straight RGBA alpha was corrupted: ("
                   << int(br[0]) << "," << int(br[1]) << "," << int(br[2]) << "," << int(br[3]) << ")\n";
         return false;
     }
 
-    // 2. EXIF Orientation = 6 (90 deg CW): 4x2 -> 2x4.
-    // Raw top-left (RED) should move to display top-right (x=1, y=0).
+    // 2. EXIF Orientation = 6 (90 deg CW): 16x8 -> 8x16.
+    // Raw top-left (RED) should move to display top-right (x=7, y=0).
     // Raw bottom-left (BLUE) should move to display top-left (x=0, y=0).
     const auto baseJpg = dir / u8"exif_base.jpg";
     if (!synth.store(baseJpg.u8string(), ImageEncodeFormat::Jpeg, 100)) {
@@ -345,13 +350,13 @@ bool testAlphaPreservationAndExifOrientation(const std::filesystem::path& dir) {
         std::cerr << "failed to decode EXIF Orientation=6 JPEG\n";
         return false;
     }
-    if (oriented.width() != 2 || oriented.height() != 4) {
+    if (oriented.width() != kHeight || oriented.height() != kWidth) {
         std::cerr << "EXIF Orientation=6 did not swap dimensions, got "
                   << oriented.width() << "x" << oriented.height() << "\n";
         return false;
     }
-    const uint8_t* dispTopLeft = oriented.image() + (0u * 2u + 0u) * 4u;
-    const uint8_t* dispTopRight = oriented.image() + (0u * 2u + 1u) * 4u;
+    const uint8_t* dispTopLeft = oriented.image() + (0u * kHeight + 0u) * 4u;
+    const uint8_t* dispTopRight = oriented.image() + (0u * kHeight + (kHeight - 1u)) * 4u;
     // Allow JPEG compression tolerance while verifying color channels are clearly swapped.
     if (!(dispTopLeft[2] > 150 && dispTopLeft[0] < 90)) {
         std::cerr << "EXIF Orientation=6 display top-left should be BLUE, got ("

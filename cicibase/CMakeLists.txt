@@ -84,7 +84,7 @@ foreach(target IN LISTS base_TARGETS)
             XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC "YES"
         )
     elseif(CICI_OS_WINDOWS)
-        target_link_libraries(${target} PRIVATE shell32 ole32 user32 dxgi windowscodecs)
+        target_link_libraries(${target} PRIVATE shell32 ole32 oleaut32 user32 dxgi windowscodecs)
     endif()
 endforeach()
 
