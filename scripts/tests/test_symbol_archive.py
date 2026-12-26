@@ -134,6 +134,18 @@ class SymbolArchiveTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 symbols.validate_symbol_pairs([root / "other.pdb"], [binary], "windows")
 
+    def test_windows_matches_bare_pdbaltpath_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            pdb, binary = root / "ciciuninstaller.pdb", root / "uninstall.exe"
+            pdb.write_bytes(b"symbols")
+            binary.write_bytes(b"PE fixture RSDS" + bytes(20) + b"ciciuninstaller.pdb\0")
+            pairs = symbols.validate_symbol_pairs([pdb], [binary], "windows")
+            self.assertEqual("ciciuninstaller.pdb", pairs[0]["symbol"])
+            self.assertEqual("ciciuninstaller.pdb", pairs[0]["pdb_path"])
+            with self.assertRaises(ValueError):
+                symbols.validate_symbol_pairs([root / "other.pdb"], [binary], "windows")
+
     @unittest.skipUnless(sys.platform == "darwin", "requires Apple compiler and dSYM tools")
     def test_native_dsym_matches_stripped_binary_and_maps_source_paths(self):
         with tempfile.TemporaryDirectory(prefix="cici source paths ") as directory:

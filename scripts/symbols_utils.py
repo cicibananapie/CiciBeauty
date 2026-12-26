@@ -79,8 +79,13 @@ def validate_symbol_pairs(items: list[Path], binaries: list[Path], platform: str
                 offset = data.find(b"RSDS", offset + 4)
             if len(paths) != 1:
                 raise ValueError(f"Expected one CodeView PDB path in {binary}, found {paths}")
-            pdb = Path(next(iter(paths))).resolve()
-            matches = [item for item in items if item.resolve() == pdb]
+            pdb_value = next(iter(paths))
+            pdb = Path(pdb_value)
+            if pdb.is_absolute():
+                resolved_pdb = pdb.resolve()
+                matches = [item for item in items if item.resolve() == resolved_pdb]
+            else:
+                matches = [item for item in items if item.name.casefold() == pdb.name.casefold()]
         if len(matches) != 1:
             raise ValueError(f"Expected one matching symbol file for {binary}, found {matches}")
         pair = {"binary": binary.name, "symbol": matches[0].name}
