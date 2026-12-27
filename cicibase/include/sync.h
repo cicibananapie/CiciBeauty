@@ -119,6 +119,31 @@ public:
     AutoEvent(const std::u8string& name):Event(name, false) {}
 };
 
+// Process-wide named single-instance guard.
+// Prevents duplicate initialization across multiple loaded modules within the
+// same process and automatically releases on destruction or process exit.
+class ProcessInstanceGuard {
+public:
+    ProcessInstanceGuard() = default;
+    ~ProcessInstanceGuard();
+    ProcessInstanceGuard(const ProcessInstanceGuard&) = delete;
+    ProcessInstanceGuard& operator=(const ProcessInstanceGuard&) = delete;
+
+    bool tryAcquire(const std::u8string& name);
+    void release();
+    bool acquired() const;
+
+private:
+#if CICI_OS_MACOS
+    std::u8string name_;
+    bool acquired_ = false;
+#elif CICI_OS_WINDOWS
+    HANDLE handle_ = nullptr;
+#else
+#error "Unsupported platform"
+#endif
+};
+
 class ManualEvent : public Event{
 public:
     ManualEvent(const char8_t* name):Event(name, true) {}

@@ -1461,6 +1461,10 @@ void CiciBeautyApp::onFrontendEvent(enum obs_frontend_event event) {
 }
 
 bool CiciBeautyApp::onLoad() {
+    if (!instanceGuard_.tryAcquire(u8"CiciBeautyLoaded")) {
+        LogInfo << "CiciBeautyApp already loaded in this OBS process, skipping duplicate load" << logEnd;
+        return false;
+    }
     removedSourceGuard_ = new QObject(this);
     signal_handler_connect(obs_get_signal_handler(), "source_remove", onSourceRemoved, this);
     obs_register_source(&ciciFilterInfo2);
@@ -1476,6 +1480,7 @@ void CiciBeautyApp::onUnLoad() {
     }
     stopGlobalServices();
     filters_.clear();
+    instanceGuard_.release();
 }
 
 void CiciBeautyApp::onLocaleChanged(const char* locale) {

@@ -37,7 +37,7 @@ set(base_FILES
     src/imageutility.cpp
     src/mediatype.cpp
     src/gcd.cpp
-    src/sync.cpp
+    src/sync.mm
     src/uuid.cpp
     src/shmem.cpp
     src/shmframe.cpp
@@ -50,6 +50,7 @@ if(CICI_OS_MACOS)
     list(APPEND base_FILES macos/cicilocale.mm macos/imagecodec_mac.mm)
 elseif(CICI_OS_WINDOWS)
     list(APPEND base_FILES windows/cicilocale.cpp windows/imagecodec_win.cpp include/dxgiutils.h windows/dxgiutils.cpp)
+    set_source_files_properties(src/sync.mm PROPERTIES LANGUAGE CXX)
 endif()
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${base_FILES})
 

@@ -10,6 +10,14 @@
 #include <stdio.h>
 #include <thread>
 
+#if CICI_OS_MACOS
+#import <Foundation/Foundation.h>
+#import <objc/runtime.h>
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
+#endif
+
 #include "log.h"
 #include "misc.h"
 #include "sync.h"
@@ -423,6 +431,123 @@ void Event::reset() {
     while (read(pipe_fd_, buf, sizeof(buf)) > 0);
 #elif CICI_OS_WINDOWS
     ResetEvent(handle_);
+#else
+#error "Unsupported platform"
+#endif
+}
+
+#if CICI_OS_MACOS
+namespace {
+
+const void* processGuardRegistryKey() {
+    // Objective-C selectors are interned process-wide, so independent dylibs in
+    // the same process resolve the exact same association key.
+    return reinterpret_cast<const void*>(sel_registerName("ciciProcessInstanceGuardRegistry"));
+}
+
+NSString* processGuardKeyToNSString(const std::u8string& value) {
+    return [[NSString alloc] initWithBytes:value.data()
+                                    length:value.size()
+                                  encoding:NSUTF8StringEncoding];
+}
+
+} // namespace
+#elif CICI_OS_WINDOWS
+#else
+#error "Unsupported platform"
+#endif
+
+ProcessInstanceGuard::~ProcessInstanceGuard() {
+    release();
+}
+
+bool ProcessInstanceGuard::tryAcquire(const std::u8string& name) {
+    if (name.empty() || acquired()) {
+        return false;
+    }
+
+#if CICI_OS_MACOS
+    @autoreleasepool {
+        NSString* key = processGuardKeyToNSString(name);
+        if (key == nil) {
+            return false;
+        }
+
+        NSProcessInfo* info = [NSProcessInfo processInfo];
+        const void* assocKey = processGuardRegistryKey();
+        @synchronized(info) {
+            NSMutableSet<NSString*>* active = objc_getAssociatedObject(info, assocKey);
+            if (active == nil) {
+                active = [NSMutableSet set];
+                objc_setAssociatedObject(info, assocKey, active, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            if ([active containsObject:key]) {
+                return false;
+            }
+            [active addObject:key];
+        }
+
+        name_ = name;
+        acquired_ = true;
+        return true;
+    }
+#elif CICI_OS_WINDOWS
+    const std::wstring eventName =
+        L"Local\\" + utf8ToWide(name) + L"_" + std::to_wstring(::GetCurrentProcessId());
+    HANDLE h = ::CreateEventW(nullptr, TRUE, FALSE, eventName.c_str());
+    if (h == nullptr) {
+        LogError << "ProcessInstanceGuard CreateEventW failed, name=" << name
+                 << " error=" << ::GetLastError() << logEnd;
+        return false;
+    }
+
+    if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+        ::CloseHandle(h);
+        return false;
+    }
+
+    handle_ = h;
+    return true;
+#else
+#error "Unsupported platform"
+#endif
+}
+
+void ProcessInstanceGuard::release() {
+#if CICI_OS_MACOS
+    if (!acquired_) {
+        return;
+    }
+
+    @autoreleasepool {
+        NSString* key = processGuardKeyToNSString(name_);
+        NSProcessInfo* info = [NSProcessInfo processInfo];
+        const void* assocKey = processGuardRegistryKey();
+        @synchronized(info) {
+            NSMutableSet<NSString*>* active = objc_getAssociatedObject(info, assocKey);
+            if (active != nil && key != nil) {
+                [active removeObject:key];
+            }
+        }
+    }
+
+    name_.clear();
+    acquired_ = false;
+#elif CICI_OS_WINDOWS
+    if (handle_ != nullptr) {
+        ::CloseHandle(handle_);
+        handle_ = nullptr;
+    }
+#else
+#error "Unsupported platform"
+#endif
+}
+
+bool ProcessInstanceGuard::acquired() const {
+#if CICI_OS_MACOS
+    return acquired_;
+#elif CICI_OS_WINDOWS
+    return handle_ != nullptr;
 #else
 #error "Unsupported platform"
 #endif

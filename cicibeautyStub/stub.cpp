@@ -255,6 +255,11 @@ extern "C" {
         
         notifyLocaleChanged();
         bool r = pCiciPlugin->onLoad();
+        if (!r) {
+            pCiciPlugin = nullptr;
+            dlclose(soHandle);
+            soHandle = 0;
+        }
         LogInfo<<"CiciBeauty Filter load end!"<<logEnd;
         return r;
     }

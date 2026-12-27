@@ -10,6 +10,7 @@
 
 #include "cicibase.h"
 #include "misc.h"
+#include "sync.h"
 #include "uuid.h"
 #include "nlohmann/json.hpp"
 
@@ -124,7 +125,36 @@ int main(int argc, char** argv) {
     std::filesystem::remove(output);
     std::filesystem::remove(executable);
     std::filesystem::remove(temporary);
+
+    {
+        const std::u8string guardName = u8"CiciProcessInstanceGuardTest_" + CiciUUID::generate();
+        ProcessInstanceGuard guard1;
+        ProcessInstanceGuard guard2;
+        passed = passed && !guard1.acquired();
+        passed = passed && !guard1.tryAcquire(u8"");
+        passed = passed && guard1.tryAcquire(guardName) && guard1.acquired();
+        passed = passed && !guard1.tryAcquire(guardName);
+        passed = passed && !guard2.tryAcquire(guardName) && !guard2.acquired();
+
+        ProcessInstanceGuard otherGuard;
+        passed = passed && otherGuard.tryAcquire(guardName + u8"_other") && otherGuard.acquired();
+
+        guard1.release();
+        passed = passed && !guard1.acquired();
+        passed = passed && guard2.tryAcquire(guardName) && guard2.acquired();
+    }
+    {
+        // Verify destructor released guard2 so a fresh guard can acquire again.
+        const std::u8string guardName = u8"CiciProcessInstanceGuardDtor_" + CiciUUID::generate();
+        {
+            ProcessInstanceGuard scopedGuard;
+            passed = passed && scopedGuard.tryAcquire(guardName);
+        }
+        ProcessInstanceGuard reacquiredGuard;
+        passed = passed && reacquiredGuard.tryAcquire(guardName);
+    }
+
     std::cout << (passed ? "PASS" : "FAIL")
-              << ": detached/waited launch, UTF-8/empty/quoted arguments, working directory, child cleanup and errors\n";
+              << ": detached/waited launch, UTF-8/empty/quoted arguments, working directory, child cleanup, errors and ProcessInstanceGuard\n";
     return passed ? 0 : 1;
 }

@@ -20,6 +20,7 @@
 
 #include "lumarecoveryuistate.h"
 #include "modelapp.h"
+#include "sync.h"
 #include "../cicibeautyStub/ciciplugin.h"
 
 class AssetsMgr;
@@ -193,4 +194,5 @@ private:
     bool globalStarted_ = false;
     bool toolMenuAdded_ = false;
     bool startupLoginPromptAllowed_ = true;
+    ProcessInstanceGuard instanceGuard_;
 };
