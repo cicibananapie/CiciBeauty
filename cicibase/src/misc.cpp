@@ -454,7 +454,7 @@ bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::fil
         *errorCode = 0;
     }
     LogDebug << "copyFile from:" << srcPath.u8string() << " to:" << dstPath.u8string() << logEnd;
-    if (auto parentDir = dstPath.parent_path(); !std::filesystem::exists(parentDir)) {
+    if (auto parentDir = dstPath.parent_path(); !parentDir.empty() && !std::filesystem::exists(parentDir)) {
         if (!createDirectories(parentDir, errorCode)) {
             return false;
         }
@@ -464,14 +464,23 @@ bool FileSystemOp::copyFile(const std::filesystem::path& srcPath, const std::fil
         clearReadonlyAttribute(dstPath);
     }
 
+    const std::filesystem::path tmpFile = tempWritePath(dstPath);
     std::error_code ec;
-    std::filesystem::copy_file(srcPath, dstPath, std::filesystem::copy_options::overwrite_existing, ec);
+    std::filesystem::copy_file(srcPath, tmpFile, std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
         if (errorCode != nullptr) {
             *errorCode = static_cast<unsigned long>(ec.value());
         }
-	    LogError << "copy_file failed, from:" << srcPath.u8string() << " to:" << dstPath.u8string()
+        LogError << "copy_file failed, from:" << srcPath.u8string() << " to:" << tmpFile.u8string()
                  << " error:" << ec.message() << logEnd;
+        std::error_code cleanupEc;
+        std::filesystem::remove(tmpFile, cleanupEc);
+        return false;
+    }
+
+    if (!::replaceFileAtomically(tmpFile, dstPath, errorCode)) {
+        std::error_code cleanupEc;
+        std::filesystem::remove(tmpFile, cleanupEc);
         return false;
     }
 
