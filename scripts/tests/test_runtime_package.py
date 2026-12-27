@@ -226,7 +226,10 @@ class RuntimePackageTests(unittest.TestCase):
         with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), mock.patch.dict(sys.modules, {"codesign": signing}), mock.patch("package.zip_tree", side_effect=zip_and_record):
             assemble(args, binaries)
         self.assertEqual(["sign-payload", "verify", "zip", "zip", "sign-setup", "verify"], [x[0] for x in events])
-        for name in ("cicibeauty.dll", "cicibeautyStub.dll", "ciciluma.dll", "cicirunner.exe", "uninstall.exe", "qwindows.dll", "VC_redist.x64.exe"):
+        for name in ("cicibeauty.dll", "cicibeautyStub.dll", "ciciluma.dll",
+                     "avutil-59.dll", "swresample-5.dll", "swscale-8.dll",
+                     "avcodec-61.dll", "avformat-61.dll", "avfilter-10.dll",
+                     "cicirunner.exe", "uninstall.exe", "qwindows.dll", "VC_redist.x64.exe"):
             self.assertIn(name, events[1][1])
         self.assertEqual([events[4][1]], events[5][1])
 
