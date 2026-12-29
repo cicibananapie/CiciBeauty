@@ -206,6 +206,9 @@ CICI_FORCE_INLINE const nlohmann::json& emptyArray() {
 
 CICI_FORCE_INLINE const nlohmann::json& objectAt(const nlohmann::json& j,
                                                  std::u8string_view key) {
+    if (!j.is_object()) {
+        return emptyObject();
+    }
     auto it = j.find(detail::jsonKeyView(key));
     return it != j.end() && it->is_object() ? *it : emptyObject();
 }
@@ -219,6 +222,9 @@ CICI_FORCE_INLINE const nlohmann::json& objectAtIndex(const nlohmann::json& j,
 
 CICI_FORCE_INLINE const nlohmann::json& arrayAt(const nlohmann::json& j,
                                                 std::u8string_view key) {
+    if (!j.is_object()) {
+        return emptyArray();
+    }
     auto it = j.find(detail::jsonKeyView(key));
     return it != j.end() && it->is_array() ? *it : emptyArray();
 }
@@ -226,6 +232,9 @@ CICI_FORCE_INLINE const nlohmann::json& arrayAt(const nlohmann::json& j,
 CICI_FORCE_INLINE bool boolAt(const nlohmann::json& j,
                               std::u8string_view key,
                               bool fallback = false) {
+    if (!j.is_object()) {
+        return fallback;
+    }
     auto it = j.find(detail::jsonKeyView(key));
     return it != j.end() && it->is_boolean() ? it->get<bool>() : fallback;
 }
@@ -233,6 +242,9 @@ CICI_FORCE_INLINE bool boolAt(const nlohmann::json& j,
 CICI_FORCE_INLINE uint32_t uintAt(const nlohmann::json& j,
                                   std::u8string_view key,
                                   uint32_t fallback = 0) {
+    if (!j.is_object()) {
+        return fallback;
+    }
     auto it = j.find(detail::jsonKeyView(key));
     if (it == j.end()) {
         return fallback;
@@ -251,6 +263,9 @@ CICI_FORCE_INLINE uint32_t uintAt(const nlohmann::json& j,
 CICI_FORCE_INLINE int intAt(const nlohmann::json& j,
                             std::u8string_view key,
                             int fallback = 0) {
+    if (!j.is_object()) {
+        return fallback;
+    }
     auto it = j.find(detail::jsonKeyView(key));
     if (it == j.end()) {
         return fallback;
@@ -265,17 +280,95 @@ CICI_FORCE_INLINE int intAt(const nlohmann::json& j,
     return fallback;
 }
 
+CICI_FORCE_INLINE int64_t int64At(const nlohmann::json& j,
+                                  std::u8string_view key,
+                                  int64_t fallback = 0) {
+    if (!j.is_object()) {
+        return fallback;
+    }
+    auto it = j.find(detail::jsonKeyView(key));
+    if (it == j.end() || !it->is_number()) {
+        return fallback;
+    }
+    return it->get<int64_t>();
+}
+
+CICI_FORCE_INLINE uint64_t uint64At(const nlohmann::json& j,
+                                    std::u8string_view key,
+                                    uint64_t fallback = 0) {
+    if (!j.is_object()) {
+        return fallback;
+    }
+    auto it = j.find(detail::jsonKeyView(key));
+    if (it == j.end()) {
+        return fallback;
+    }
+    if (it->is_number_unsigned()) {
+        return it->get<uint64_t>();
+    }
+    if (it->is_number_integer()) {
+        const auto value = it->get<int64_t>();
+        return value >= 0 ? static_cast<uint64_t>(value) : fallback;
+    }
+    return fallback;
+}
+
 CICI_FORCE_INLINE float floatAt(const nlohmann::json& j,
                                 std::u8string_view key,
                                 float fallback = 0.0f) {
+    if (!j.is_object()) {
+        return fallback;
+    }
     auto it = j.find(detail::jsonKeyView(key));
     return it != j.end() && it->is_number() ? it->get<float>() : fallback;
 }
 
+CICI_FORCE_INLINE double doubleAt(const nlohmann::json& j,
+                                  std::u8string_view key,
+                                  double fallback = 0.0) {
+    if (!j.is_object()) {
+        return fallback;
+    }
+    auto it = j.find(detail::jsonKeyView(key));
+    return it != j.end() && it->is_number() ? it->get<double>() : fallback;
+}
+
 CICI_FORCE_INLINE std::u8string u8StringAt(const nlohmann::json& j,
                                            std::u8string_view key) {
+    if (!j.is_object()) {
+        return {};
+    }
     auto it = j.find(detail::jsonKeyView(key));
     return it != j.end() && it->is_string() ? to_u8(*it) : std::u8string();
+}
+
+CICI_FORCE_INLINE std::string stringAt(const nlohmann::json& j,
+                                       std::u8string_view key,
+                                       std::string fallback = {}) {
+    if (!j.is_object()) {
+        return fallback;
+    }
+    auto it = j.find(detail::jsonKeyView(key));
+    return it != j.end() && it->is_string() ? it->get<std::string>() : fallback;
+}
+
+CICI_FORCE_INLINE std::vector<std::string> stringArrayAt(const nlohmann::json& j,
+                                                         std::u8string_view key) {
+    std::vector<std::string> out;
+    if (!j.is_object()) {
+        return out;
+    }
+    auto it = j.find(detail::jsonKeyView(key));
+    if (it == j.end() || !it->is_array()) {
+        return out;
+    }
+    out.reserve(it->size());
+    for (const auto& item : *it) {
+        if (item.is_string()) {
+            out.push_back(item.get<std::string>());
+        }
+    }
+    return out;
 }
 
 CICI_FORCE_INLINE bool uiValueAt(const nlohmann::json& j,
