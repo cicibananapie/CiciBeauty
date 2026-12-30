@@ -575,18 +575,23 @@ bool FileSystemOp::removeDir(const std::filesystem::path& path, RemoveDirProgres
 }
 
 bool FileSystemOp::removeFile(const std::filesystem::path& path, unsigned long* errorCode) {
-    if (errorCode != nullptr) {
-        *errorCode = 0;
+    unsigned long error = 0;
+#if CICI_OS_MACOS
+    if (::unlink(path.c_str()) != 0 && errno != ENOENT) {
+        error = static_cast<unsigned long>(errno);
     }
-    std::error_code ec;
-    const bool removed = std::filesystem::remove(path, ec);
-    if (ec) {
-        if (errorCode != nullptr) {
-            *errorCode = static_cast<unsigned long>(ec.value());
+#elif CICI_OS_WINDOWS
+    if (!::DeleteFileW(path.c_str())) {
+        const DWORD code = ::GetLastError();
+        if (code != ERROR_FILE_NOT_FOUND && code != ERROR_PATH_NOT_FOUND) {
+            error = code;
         }
-        return false;
     }
-    return removed || !isFileExists(path);
+#endif
+    if (errorCode != nullptr) {
+        *errorCode = error;
+    }
+    return error == 0;
 }
 
 bool FileSystemOp::renameDir(const std::filesystem::path& oldName,
