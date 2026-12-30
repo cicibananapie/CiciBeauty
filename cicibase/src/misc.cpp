@@ -679,8 +679,8 @@ bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, u
 		return false;
 	}
     ofs.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(sz));
-    auto n = ofs.good() ? sz : 0;
-    if (n != sz && errorCode != nullptr) {
+    ofs.close();
+    if (!ofs && errorCode != nullptr) {
 #if CICI_OS_WINDOWS
         *errorCode = static_cast<unsigned long>(::GetLastError());
 #elif CICI_OS_MACOS
@@ -689,13 +689,12 @@ bool FileSystemOp::writeFile(const std::filesystem::path &file, uint8_t *data, u
 #error "Unsupported platform"
 #endif
     }
-    ofs.close();
 
-	if (n != sz) {
-		LogError << "write file error: expect " << sz << ", write " << n << logEnd;
+    if (!ofs) {
+        LogError << "write or close failed:" << tmpFile.u8string() << logEnd;
         std::filesystem::remove(tmpFile, cleanupEc);
         return false;
-	}
+    }
 
     if (!replaceFileAtomically(tmpFile, file, errorCode)) {
         std::filesystem::remove(tmpFile, cleanupEc);

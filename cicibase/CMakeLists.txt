@@ -13,6 +13,7 @@ set(base_FILES
     include/cicilocale.h
     include/obscompat.h
     include/misc.h
+    include/fileio.h
     include/imageutility.h
     include/jsonutility.h
     include/mediatype.h
@@ -32,6 +33,7 @@ set(base_FILES
     src/cicilocale.cpp
     src/obscompat.cpp
     src/misc.cpp
+    src/fileio.cpp
     src/stbimageimpl.cpp
     src/imagecodec_internal.h
     src/imageutility.cpp
@@ -95,10 +97,11 @@ if(CICI_BUILD_TESTS)
         CICI_TEST_IMAGE_PATH="${CICI_PUBLIC_SOURCE_DIR}/cicibeauty/Resources/square@1x.png"
     )
     add_executable(cicibase_log_path_tests tests/log_path_tests.cpp)
+    add_executable(cicibase_fileio_tests tests/fileio_tests.cpp)
     add_executable(cicibase_remove_file_tests tests/remove_file_tests.cpp)
     add_executable(cicibase_process_tests tests/process_tests.cpp)
     add_executable(cicibase_shmframe_tests tests/shmframe_tests.cpp)
-    foreach(target IN ITEMS cicibase_image_path_tests cicibase_log_path_tests cicibase_remove_file_tests cicibase_process_tests cicibase_shmframe_tests)
+    foreach(target IN ITEMS cicibase_image_path_tests cicibase_log_path_tests cicibase_fileio_tests cicibase_remove_file_tests cicibase_process_tests cicibase_shmframe_tests)
         target_link_libraries(${target} PRIVATE cicibase ciciglobal_pch)
         cici_apply_debug_symbol_policy(${target})
         add_test(NAME ${target} COMMAND ${target})
