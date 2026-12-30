@@ -574,6 +574,21 @@ bool FileSystemOp::removeDir(const std::filesystem::path& path, RemoveDirProgres
     return success;
 }
 
+bool FileSystemOp::removeFile(const std::filesystem::path& path, unsigned long* errorCode) {
+    if (errorCode != nullptr) {
+        *errorCode = 0;
+    }
+    std::error_code ec;
+    const bool removed = std::filesystem::remove(path, ec);
+    if (ec) {
+        if (errorCode != nullptr) {
+            *errorCode = static_cast<unsigned long>(ec.value());
+        }
+        return false;
+    }
+    return removed || !isFileExists(path);
+}
+
 bool FileSystemOp::renameDir(const std::filesystem::path& oldName,
                              const std::filesystem::path& newName,
                              unsigned long* errorCode) {

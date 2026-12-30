@@ -45,6 +45,7 @@ public:
     
     typedef std::function<void(const std::u8string& relativePath, bool isDir)> RemoveDirProgressFuncU8;
     static bool removeDir(const std::filesystem::path& path, RemoveDirProgressFuncU8 progress = nullptr);
+    static bool removeFile(const std::filesystem::path& path, unsigned long* errorCode = nullptr);
     
     static bool renameDir(const std::filesystem::path& oldName,
                           const std::filesystem::path& newName,
