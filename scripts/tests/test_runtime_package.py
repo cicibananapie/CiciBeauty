@@ -127,7 +127,9 @@ class RuntimePackageTests(unittest.TestCase):
         (dependencies / "obsQT/plugins/platforms/qwindows.dll").write_bytes(b"public-qt")
         args.build_dir.mkdir()
         (args.build_dir / "CMakeCache.txt").write_text(f"CICI_DEPENDENCIES_DIR:PATH={dependencies}\n")
-        with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"):
+        signing = SimpleNamespace(is_signed=lambda _: False, require_signtool=mock.Mock())
+        with mock.patch("package.sys.platform", "win32"), mock.patch("package.package_symbols_sidecar"), \
+                mock.patch.dict(sys.modules, {"codesign": signing}):
             products = assemble(args, binaries)
         with zipfile.ZipFile(products[0]) as update:
             self.assertEqual(update.read("cicibeauty.dll"), b"rebuilt-public-plugin")
@@ -144,23 +146,34 @@ class RuntimePackageTests(unittest.TestCase):
                 self.assertIn(file, payload.namelist())
             self.assertEqual(payload.read("redist/VC_redist.x64.exe"), b"public-vcrt")
 
-    def test_local_macos_assembly_uses_and_signs_the_existing_development_app(self):
-        bundle_root = self.root / "private build/artifacts/bin"
-        app = bundle_root / "Debug/ciciinstaller.app"
-        contents = app / "Contents"
-        for name in ("Frameworks/cicibeauty.so", "Helpers/cicibeautyStub.plugin/Contents/MacOS/cicibeautyStub",
-                     "Frameworks/libcrypto.3.dylib"):
-            file = contents / name
+    def test_runtime_requires_all_declared_helpers(self):
+        self.manifest["helpers"] = ["cicillm"]
+        (self.runtime / "runtime-manifest.json").write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(FileNotFoundError, "cicillm.dll"):
+            self.validate()
+        (self.runtime / "slot/cicillm.dll").touch()
+        self.validate()
+
+    def test_local_macos_assembly_replaces_stale_app_from_flat_binaries(self):
+        app = self.root / "development/ciciinstaller.app"
+        app.mkdir(parents=True)
+        (app / "stale").touch()
+        contents = self.runtime / app.name / "Contents"
+        binaries = self.root / "flat-binaries"
+        for name in ("cicibeauty.so", "cicibeautyStub.plugin/Contents/MacOS/cicibeautyStub"):
+            file = binaries / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(b"current-local-build")
         library = contents / "Frameworks/libcrypto.3.dylib"
+        library.parent.mkdir(parents=True)
+        library.write_bytes(b"runtime-library")
         library.chmod(0o444)
         icons = contents / "Resources/effecticons"
         icons.mkdir(parents=True)
         for name, content in self.lens_icons.items():
             (icons / name).write_bytes(content)
         args = SimpleNamespace(output_dir=self.root / "output", runtime_root=self.runtime,
-                               local_bundle_root=bundle_root, version="1.2.3", config="Debug",
+                               version="1.2.3", config="Debug",
                                channel_id="test", official=False, build_dir=self.root / "build",
                                stage_dir=app.parent, build_id="local-test", sign_identity="")
 
@@ -169,7 +182,7 @@ class RuntimePackageTests(unittest.TestCase):
 
         sign = mock.Mock()
         modules = {
-            "codesign": SimpleNamespace(codesign_bundle=sign, codesign_file=mock.Mock(),
+            "mac.codesign": SimpleNamespace(codesign_bundle=sign, codesign_file=mock.Mock(),
                                         verify_codesign=lambda _: True),
             "dittozip": SimpleNamespace(create_update_zip=lambda *_: True),
             "dmg": SimpleNamespace(create_direct_run_dmg=mock.Mock()),
@@ -179,10 +192,15 @@ class RuntimePackageTests(unittest.TestCase):
         ), mock.patch("package.package_symbols_sidecar", side_effect=collect_symbols), mock.patch.dict(
             sys.modules, modules
         ):
-            products = assemble(args, self.root / "unused-flat-binaries")
-        sign.assert_called_once_with(str(app), "-", hardened_runtime=False, timestamp=False)
+            products = assemble(args, binaries)
+        sign.assert_called_once_with(mock.ANY, "-", hardened_runtime=False, timestamp=False)
+        self.assertFalse((app / "stale").exists())
+        contents = app / "Contents"
+        library = contents / "Frameworks/libcrypto.3.dylib"
+        icons = contents / "Resources/effecticons"
+        self.assertEqual(b"current-local-build", (contents / "Frameworks/cicibeauty.so").read_bytes())
         self.assertEqual(2, len(products))
-        self.assertEqual(b"current-local-build", library.read_bytes())
+        self.assertEqual(b"runtime-library", library.read_bytes())
         self.assertEqual(0o444, library.stat().st_mode & 0o777)
         self.assertTrue((contents / "Resources/cicilogo.png").is_file())
         for name, content in self.lens_icons.items():

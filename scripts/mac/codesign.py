@@ -147,17 +147,16 @@ def _discover_framework_binaries(bundle: str) -> list[str]:
 
 def codesign_bundle(bundle, identity, *, hardened_runtime=True, timestamp=True):
     framework_files = _discover_framework_binaries(bundle)
+    helpers = Path(bundle) / "Contents/Helpers"
+    executables = sorted(str(file) for file in helpers.iterdir()
+                         if file.is_file() and not file.is_symlink() and os.access(file, os.X_OK))
     file_list = [
         *framework_files,
         f"{bundle}/Contents/Helpers/cicibeautyStub.plugin/Contents/MacOS/cicibeautyStub",
         f"{bundle}/Contents/Helpers/cicibeautyStub.plugin",
         f"{bundle}/Contents/Helpers/cicirelay.app/Contents/MacOS/cicirelay",
         f"{bundle}/Contents/Helpers/cicirelay.app",
-        f"{bundle}/Contents/Helpers/cicifeedback",
-        f"{bundle}/Contents/Helpers/cicicrashreporter",
-        f"{bundle}/Contents/Helpers/cicicrashhandler",
-        f"{bundle}/Contents/Helpers/ciciupdater",
-        f"{bundle}/Contents/Helpers/ciciluma",
+        *executables,
         f"{bundle}/Contents/MacOS/ciciinstaller",
         bundle,
     ]

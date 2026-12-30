@@ -17,17 +17,23 @@ from mac import codesign as mac_codesign
 
 
 class SigningRetryTests(unittest.TestCase):
-    def test_bundle_signs_luma_before_outer_bundle(self) -> None:
-        bundle = Path("Cici.app")
-        with mock.patch.object(mac_codesign, "codesign_file") as sign, mock.patch.object(
-            mac_codesign, "verify_codesign"
-        ), mock.patch("builtins.print"):
-            mac_codesign.codesign_bundle(bundle, "test identity")
-
-        targets = [call.args[0] for call in sign.call_args_list]
-        self.assertIn(f"{bundle}/Contents/Helpers/ciciluma", targets)
-        self.assertIn(f"{bundle}/Contents/Helpers/cicicrashhandler", targets)
-        self.assertEqual(bundle, targets[-1])
+    def test_bundle_signs_all_helper_executables_before_outer_bundle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / "Cici.app"
+            helpers = bundle / "Contents/Helpers"
+            helpers.mkdir(parents=True)
+            for name in ("ciciluma", "cicillm", "cicicrashhandler", "future_helper"):
+                (helpers / name).touch(mode=0o755)
+            (helpers / "data.json").touch()
+            with mock.patch.object(mac_codesign, "codesign_file") as sign, mock.patch.object(
+                mac_codesign, "verify_codesign"
+            ), mock.patch("builtins.print"):
+                mac_codesign.codesign_bundle(bundle, "test identity")
+            targets = [call.args[0] for call in sign.call_args_list]
+            for name in ("ciciluma", "cicillm", "cicicrashhandler", "future_helper"):
+                self.assertIn(str(helpers / name), targets)
+            self.assertNotIn(str(helpers / "data.json"), targets)
+            self.assertEqual(bundle, targets[-1])
 
     def test_timestamp_failure_is_retried_and_can_succeed(self) -> None:
         for target_name, message in product(

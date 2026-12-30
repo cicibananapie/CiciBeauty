@@ -33,20 +33,26 @@ def validate_runtime(root: Path, *, platform: str, version: str | None = None,
         raise ValueError("Runtime configuration is invalid")
     if not isinstance(manifest.get("official_build"), bool):
         raise ValueError("Runtime official_build must be a boolean")
+    # Older runtime archives predate the helper list. Keep their minimum contract.
+    helpers = {"ciciluma", "ciciupdater", "cicifeedback", "cicicrashreporter", "cicicrashhandler"}
+    declared = manifest.get("helpers", [])
+    if not isinstance(declared, list) or not all(
+            isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_-]+", name) for name in declared):
+        raise ValueError("Invalid runtime helper list")
+    helpers.update(declared)
     if platform == "macos":
         app = root / "ciciinstaller.app" / "Contents"
         required = [app / "MacOS" / "ciciinstaller"]
-        required += [app / "Helpers" / name for name in (
-            "ciciluma", "ciciupdater", "cicifeedback", "cicicrashreporter", "cicicrashhandler")]
+        required += [app / "Helpers" / name for name in sorted(helpers)]
         required += [app / "Helpers" / "cicirelay.app" / "Contents" / "MacOS" / "cicirelay"]
         resources = app / "Resources"
         forbidden = (app / "Frameworks" / "cicibeauty.so", app / "Helpers" / "cicibeautyStub.plugin")
     else:
         required = [root / "installer" / "ciciinstaller.exe", root / "root" / "cicirunner.exe",
                     root / "root" / "uninstall.exe"]
+        required += [root / "slot" / f"{name}.dll" for name in sorted(helpers)]
         required += [root / "slot" / name for name in (
-            "ciciluma.dll", "ciciupdater.dll", "cicifeedback.dll", "cicirelay.dll",
-            "cicicrashreporter.dll", "cicicrashhandler.dll",
+            "cicirelay.dll",
             "avutil-59.dll", "swresample-5.dll", "swscale-8.dll",
             "avcodec-61.dll", "avformat-61.dll", "avfilter-10.dll")]
         resources = root / "slot" / "Resources"

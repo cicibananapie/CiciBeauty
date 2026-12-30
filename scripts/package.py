@@ -121,6 +121,18 @@ def prepare_runtime(args, stage: Path) -> Path:
     return stage / "depends" / "runtime"
 
 
+def complete_macos_app(app: Path, plugins: Path, *, identity: str = "-", official: bool = False) -> None:
+    """Add public components to a staged runtime before signing the enclosing app."""
+    from mac.codesign import codesign_bundle
+    contents = app / "Contents"
+    copy(plugins / "cicibeauty.so", contents / "Frameworks/cicibeauty.so")
+    copy(plugins / "cicibeautyStub.plugin", contents / "Helpers/cicibeautyStub.plugin")
+    copy(ROOT / "cicibeauty/Resources", contents / "Resources")
+    copy(ROOT / "LICENSES", contents / "Resources/LICENSES")
+    copy(ROOT / "cicibase/THIRD_PARTY_NOTICES.md", contents / "Resources/THIRD_PARTY_NOTICES.md")
+    codesign_bundle(str(app), identity, hardened_runtime=official, timestamp=official)
+
+
 def assemble(args, binaries: Path) -> list[Path]:
     platform = "macos" if sys.platform == "darwin" else "windows"
     output = args.output_dir.resolve()
@@ -138,14 +150,8 @@ def assemble(args, binaries: Path) -> list[Path]:
         public_binaries = stage / "public-binaries"
         names = (("cicibeauty.so", "cicibeautyStub.plugin") if platform == "macos"
                  else ("cicibeauty.dll", "cicibeautyStub.dll"))
-        local_bundle_root = getattr(args, "local_bundle_root", None)
-        local_contents = (local_bundle_root / args.config / "ciciinstaller.app/Contents"
-                          if local_bundle_root else None)
         for name in names:
-            source = binaries / name
-            if local_contents is not None:
-                source = local_contents / ("Frameworks" if name == "cicibeauty.so" else "Helpers") / name
-            copy(source, public_binaries / name)
+            copy(binaries / name, public_binaries / name)
         plugin_files = [public_binaries / names[0],
                         public_binaries / "cicibeautyStub.plugin/Contents/MacOS/cicibeautyStub" if platform == "macos"
                         else public_binaries / names[1]]
@@ -181,23 +187,14 @@ def assemble(args, binaries: Path) -> list[Path]:
         products = []
         if platform == "macos":
             sys.path.insert(0, str(ROOT / "scripts" / "mac"))
-            from codesign import codesign_bundle, codesign_file, verify_codesign
+            from mac.codesign import codesign_file, verify_codesign
             from dittozip import create_update_zip
             from dmg import create_direct_run_dmg
-            app = local_contents.parent if local_contents is not None else stage / "ciciinstaller.app"
-            if local_contents is None:
-                copy(runtime / app.name, app)
-            contents = app / "Contents"
-            if local_contents is None:
-                copy(public_binaries / "cicibeauty.so", contents / "Frameworks" / "cicibeauty.so")
-                copy(public_binaries / "cicibeautyStub.plugin", contents / "Helpers" / "cicibeautyStub.plugin")
-            copy(ROOT / "cicibeauty" / "Resources", contents / "Resources")
-            copy(ROOT / "LICENSES", contents / "Resources" / "LICENSES")
-            copy(ROOT / "cicibase/THIRD_PARTY_NOTICES.md", contents / "Resources" / "THIRD_PARTY_NOTICES.md")
+            app = stage / "ciciinstaller.app"
+            copy(runtime / app.name, app)
             if args.official and not args.sign_identity:
                 raise ValueError("Official macOS packaging requires --sign-identity")
-            codesign_bundle(str(app), args.sign_identity or "-",
-                            hardened_runtime=args.official, timestamp=args.official)
+            complete_macos_app(app, public_binaries, identity=args.sign_identity or "-", official=args.official)
             if args.official:
                 from notarize import notarize_file
                 from staple import staple_app
@@ -217,8 +214,9 @@ def assemble(args, binaries: Path) -> list[Path]:
                 if not notarize_file(str(dmg)) or not staple_app(str(dmg)):
                     raise RuntimeError("Disk image notarization or stapling failed")
             products = [update, dmg]
-            if args.stage_dir and app.resolve() != (args.stage_dir / app.name).resolve():
-                copy(app, args.stage_dir.resolve() / app.name)
+            if args.stage_dir:
+                from build_common import replace_deployment_artifact
+                replace_deployment_artifact(app, args.stage_dir.resolve() / app.name)
         else:
             payload = stage / "payload"
             for name in ("slot", "root"):
