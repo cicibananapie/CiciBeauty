@@ -45,7 +45,7 @@ void LogImpl::init() {
     const std::filesystem::path path = FileSystemOp::logPath() / logFileName_;
     spdlog::init_thread_pool(8192, 1);
 
-    auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+    auto console_sink = std::make_shared<spdlog::sinks::stderr_color_sink_mt>();
     console_sink->set_level(spdlog::level::info);
 
     auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path.native(), 1024 * 1024 * 5, 3);
