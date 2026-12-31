@@ -19,6 +19,7 @@ set(base_FILES
     include/jsonutility.h
     include/mediatype.h
     include/binarymsg.h
+    include/ipcworker.h
     include/ipcwrapper.h
     include/randwrapper.h
     include/shmem.h
@@ -45,6 +46,7 @@ set(base_FILES
     src/uuid.cpp
     src/shmem.cpp
     src/shmframe.cpp
+    src/ipcworker.cpp
     src/ipcwrapper.cpp
     src/randwrapper.cpp
     src/timeutility.cpp
@@ -103,9 +105,10 @@ if(CICI_BUILD_TESTS)
     add_executable(cicibase_fileio_tests tests/fileio_tests.cpp)
     add_executable(cicibase_remove_file_tests tests/remove_file_tests.cpp)
     add_executable(cicibase_process_tests tests/process_tests.cpp)
+    add_executable(cicibase_ipcworker_tests tests/ipcworker_tests.cpp)
     add_executable(cicibase_eventloop_tests tests/eventloop_tests.cpp)
     add_executable(cicibase_shmframe_tests tests/shmframe_tests.cpp)
-    foreach(target IN ITEMS cicibase_eventloop_tests cicibase_image_path_tests cicibase_log_path_tests cicibase_fileio_tests cicibase_remove_file_tests cicibase_process_tests cicibase_shmframe_tests)
+    foreach(target IN ITEMS cicibase_ipcworker_tests cicibase_eventloop_tests cicibase_image_path_tests cicibase_log_path_tests cicibase_fileio_tests cicibase_remove_file_tests cicibase_process_tests cicibase_shmframe_tests)
         target_link_libraries(${target} PRIVATE cicibase ciciglobal_pch)
         cici_apply_debug_symbol_policy(${target})
         add_test(NAME ${target} COMMAND ${target})
