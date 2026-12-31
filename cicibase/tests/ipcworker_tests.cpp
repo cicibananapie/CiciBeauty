@@ -6,7 +6,9 @@
 #include "ipcworker.h"
 #include "uuid.h"
 
+#include <chrono>
 #include <cstdio>
+#include <semaphore>
 
 namespace {
 
@@ -14,56 +16,67 @@ namespace {
     std::fprintf(stderr, "Line %d: %s\n", __LINE__, #condition); return loop.quit(1); \
 } } while (false)
 
-struct Test {
-    EventLoop loop;
-    std::u8string key = CiciUUID::generate();
-    IPCServer parent{key.c_str()};
-    IPCWorker worker{key, loop};
-    std::thread::id workerId;
-    int sequence = 0;
-    bool cleaned = false;
-
-    void start(bool stopEarly) {
-        parent.start();
-        CHECK(!worker.runOnWorker([] {}));
-        worker.start({}, [this, stopEarly] {
-            if (stopEarly) {
-                stopWithPendingWork();
-                return;
-            }
-            CHECK(isMainThread());
-            CHECK(worker.tryRunOnWorker([this] {
-                CHECK(!isMainThread());
-                workerId = std::this_thread::get_id();
-                ++sequence;
-            }, [this] {
-                CHECK(isMainThread() && sequence == 1);
-                // The completion may immediately submit another exclusive task.
-                CHECK(worker.tryRunOnWorker([this] { ++sequence; }));
-                CHECK(worker.runOnWorker([this] {
-                    CHECK(workerId == std::this_thread::get_id() && sequence == 2);
-                    loop.quit();
-                }));
-            }));
-            CHECK(!worker.tryRunOnWorker([] {}));
-        });
+class TestWorker final : public IPCWorker {
+public:
+    TestWorker(const std::u8string& key, EventLoop& eventLoop, bool stopEarly)
+        : IPCWorker(key, eventLoop), loop(eventLoop), stopEarly_(stopEarly) {
+        start();
     }
 
-    void stopWithPendingWork() {
-        CHECK(worker.tryRunOnWorker([this] {
-            workerId = std::this_thread::get_id();
+    ~TestWorker() override {
+        stop();
+    }
+
+private:
+    void onMessage(const BinaryStream&) override {}
+
+    void onReady() override {
+        CHECK(isMainThread());
+        CHECK(!runOnWorker({}));
+        if (stopEarly_) {
+            testStop();
+            return;
+        }
+
+        CHECK(runOnWorker([this] {
+            CHECK(!isMainThread());
+            workerId_ = std::this_thread::get_id();
+        }, [this] {
+            CHECK(isMainThread() && ++completions_ == 1);
+        }));
+        CHECK(runOnWorker([this] {
+            CHECK(workerId_ == std::this_thread::get_id());
+            secondRan_.release();
+        }, [this] {
+            CHECK(isMainThread() && ++completions_ == 2);
+            CHECK(runOnWorker([this] { loop.quit(); }));
+        }));
+        // Both tasks must run even while the main thread has not processed any completions.
+        CHECK(secondRan_.try_acquire_for(std::chrono::seconds(3)));
+        CHECK(completions_ == 0);
+    }
+
+    void testStop() {
+        CHECK(runOnWorker([this] {
+            workerId_ = std::this_thread::get_id();
             asyncRunUI([this] {
-                CHECK(!worker.tryRunOnWorker([] {}));
-                CHECK(worker.runOnWorker([this] { loop.quit(2); }));
-                worker.stop([this] {
-                    CHECK(workerId == std::this_thread::get_id());
+                bool cleaned = false;
+                stop([&] {
+                    CHECK(workerId_ == std::this_thread::get_id());
                     cleaned = true;
                 });
-                CHECK(cleaned && !worker.runOnWorker([] {}));
-                loop.quit();
+                CHECK(cleaned && !runOnWorker([] {}));
+                // A completion queued before join must be ignored after stop.
+                asyncRunUI([this] { loop.quit(); });
             });
-        }, [this] { loop.quit(3); }));
+        }, [this] { loop.quit(2); }));
     }
+
+    EventLoop& loop;
+    bool stopEarly_;
+    std::thread::id workerId_;
+    std::binary_semaphore secondRan_{0};
+    int completions_ = 0;
 };
 
 }  // namespace
@@ -73,9 +86,12 @@ int main() {
         return 1;
     }
     for (bool stopEarly : {false, true}) {
-        Test test;
-        test.start(stopEarly);
-        if (test.loop.run() != 0) {
+        EventLoop loop;
+        const auto key = CiciUUID::generate();
+        IPCServer parent(key.c_str());
+        parent.start();
+        TestWorker worker(key, loop, stopEarly);
+        if (loop.run() != 0) {
             return 1;
         }
     }
