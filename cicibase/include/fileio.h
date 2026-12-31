@@ -26,6 +26,8 @@ private:
     int fd_ = -1;
 #elif CICI_OS_WINDOWS
     void* handle_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 };
 
@@ -49,6 +51,8 @@ private:
     int fd_ = -1;
 #elif CICI_OS_WINDOWS
     void* handle_ = nullptr;
+#else
+#error "Unsupported platform"
 #endif
 };
 

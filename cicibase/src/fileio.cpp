@@ -35,6 +35,8 @@ ScopedFileLock::~ScopedFileLock() {
         ::CloseHandle(handle_);
         ::DeleteFileW(path_.c_str());
     }
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -76,6 +78,8 @@ bool ScopedFileLock::tryAcquire(const std::filesystem::path& path) {
     }
     handle_ = h;
     return true;
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -100,6 +104,8 @@ std::error_code RandomAccessFile::open(const std::filesystem::path& path, Mode m
         return {static_cast<int>(::GetLastError()), std::system_category()};
     }
     handle_ = h;
+#else
+#error "Unsupported platform"
 #endif
     return {};
 }
@@ -118,6 +124,8 @@ std::error_code RandomAccessFile::resize(int64_t size) {
     if (!::SetFilePointerEx(handle_, length, nullptr, FILE_BEGIN) || !::SetEndOfFile(handle_)) {
         return {static_cast<int>(::GetLastError()), std::system_category()};
     }
+#else
+#error "Unsupported platform"
 #endif
     return {};
 }
@@ -145,6 +153,8 @@ std::error_code RandomAccessFile::writeAt(int64_t offset, const void* data, size
         if (!::WriteFile(handle_, bytes, static_cast<DWORD>(count), &written, &pos)) {
             return {static_cast<int>(::GetLastError()), std::system_category()};
         }
+#else
+#error "Unsupported platform"
 #endif
         if (!written) {
             return std::make_error_code(std::errc::io_error);
@@ -167,6 +177,8 @@ std::error_code RandomAccessFile::flush() {
     if (!::FlushFileBuffers(handle_)) {
         return {static_cast<int>(::GetLastError()), std::system_category()};
     }
+#else
+#error "Unsupported platform"
 #endif
     return {};
 }
@@ -180,6 +192,8 @@ std::error_code RandomAccessFile::close() {
     if (handle_ && !::CloseHandle(std::exchange(handle_, nullptr))) {
         return {static_cast<int>(::GetLastError()), std::system_category()};
     }
+#else
+#error "Unsupported platform"
 #endif
     return {};
 }
