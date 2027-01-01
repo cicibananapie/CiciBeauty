@@ -265,7 +265,7 @@ void LumaClient::onIPCMsg(const BinaryStream& message) {
                 complete({CallStatus::Success, std::move(decoded.value["body"])});
             } else {
                 const auto& error = decoded.value["error"];
-                complete({CallStatus::RemoteError, nlohmann::json::object(), error["code"].get<std::string>(),
+                complete({CallStatus::RemoteError, nlohmann::json::object(), error["code"].get<uint32_t>(),
                           error["message"].get<std::string>()});
             }
         }

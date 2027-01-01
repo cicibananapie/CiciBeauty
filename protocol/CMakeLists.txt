@@ -8,6 +8,7 @@ add_library(ciciprotocol INTERFACE
     call.h
     catalog.h
     message.h
+    obserror.h
     preview.h
     session.h
     settings.h

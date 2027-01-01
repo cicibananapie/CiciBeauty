@@ -71,8 +71,8 @@ protected:
                 return value.contains("body") && value["body"].is_object() && !value.contains("error");
             }
             return !value.contains("body") && value.contains("error") && value["error"].is_object() &&
-                   value["error"].contains("code") && value["error"]["code"].is_string() &&
-                   !value["error"]["code"].get_ref<const std::string&>().empty() &&
+                   value["error"].contains("code") && value["error"]["code"].is_number_unsigned() &&
+                   value["error"]["code"] > 0 && value["error"]["code"] <= UINT32_MAX &&
                    value["error"].contains("message") && value["error"]["message"].is_string();
         }
         return !value.contains("error") && value.contains("method") && value["method"].is_string() &&

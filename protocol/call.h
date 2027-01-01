@@ -20,7 +20,7 @@ enum class CallStatus {
 struct CallResult {
     CallStatus status = CallStatus::Success;
     nlohmann::json body = nlohmann::json::object();
-    std::string errorCode;
+    uint32_t errorCode = 0;
     std::string errorMessage;
 
     bool ok() const {
