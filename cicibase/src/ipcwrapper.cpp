@@ -88,11 +88,16 @@ std::u8string ipcObjectSuffix(const char8_t* unique) {
 
 template<typename Notify>
 void SimpleIPC::notifyCallbacks(Notify&& notify) {
+    const std::weak_ptr<int> lifetime = callbackLifetime_;
     ++callbackDispatchDepth_;
     const size_t dispatchCount = cbs_.size();
     for (size_t index = 0; index < dispatchCount; ++index) {
         if (auto* callback = cbs_[index]) {
             notify(callback);
+            // A UI callback may have destroyed this endpoint.
+            if (lifetime.expired()) {
+                return;
+            }
         }
     }
 

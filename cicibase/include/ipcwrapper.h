@@ -24,9 +24,8 @@
 #include "shmem.h"
 #include "gcd.h"
 
-/**
- callback will be invoked on main thread.
- */
+// Callbacks run on the main thread. Destroying the endpoint in a callback
+// ends dispatch immediately, including any remaining listeners.
 struct ISimpleIPCCallback {
     virtual ~ISimpleIPCCallback() = default;
     virtual void onConnected() = 0;

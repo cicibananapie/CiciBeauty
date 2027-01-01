@@ -1288,6 +1288,57 @@ void testCallbackSelfRemoval() {
         "callback-self-removal server");
 }
 
+void testDestroyDuringDispatch() {
+    enum class Event { Connected, Message, Closed };
+    struct Destroyer : ISimpleIPCCallback {
+        Destroyer(std::unique_ptr<IPCServer>& endpoint, Event event)
+            : endpoint_(endpoint), event_(event) {}
+
+        void onConnected() override { destroyOn(Event::Connected); }
+        void onIPCMsg(const BinaryStream&) override { destroyOn(Event::Message); }
+        void onClosed() override { destroyOn(Event::Closed); }
+
+        void destroyOn(Event event) {
+            if (event == event_) {
+                endpoint_.reset();
+            }
+        }
+
+        std::unique_ptr<IPCServer>& endpoint_;
+        Event event_;
+    };
+
+    for (auto event : {Event::Connected, Event::Message, Event::Closed}) {
+        const auto name = uniqueSuffix("destroy_during_dispatch");
+        auto server = std::make_unique<IPCServer>(name.c_str());
+        Destroyer destroyer(server, event);
+        Recorder remaining;
+        Recorder peer;
+        IPCClient client(name.c_str());
+        server->addCallback(&destroyer);
+        server->addCallback(&remaining);
+        client.addCallback(&peer);
+        server->start();
+        client.start();
+        if (event != Event::Connected) {
+            require(waitUntil([&] { return peer.connectedCount_ == 1; }, 5s), "handshake failed");
+            if (event == Event::Message) {
+                require(client.postMsg(TestMessage(1, {})) && client.postMsg(TestMessage(2, {})),
+                        "could not send messages before destruction");
+            } else {
+                client.stop();
+            }
+        }
+        require(waitUntil([&] { return !server; }, 5s), "callback did not destroy the endpoint");
+        if (event != Event::Closed) {
+            require(waitUntil([&] { return peer.closedCount_ == 1; }, 5s), "peer missed the close");
+        }
+        require(remaining.connectedCount_ == (event == Event::Connected ? 0 : 1)
+                && remaining.messages_.empty() && remaining.closedCount_ == 0,
+                "dispatch continued after endpoint destruction");
+    }
+}
+
 void testCallbackMutationDuringDispatch() {
     {
         EndpointPair endpoints("callback_removes_other");
@@ -1454,6 +1505,7 @@ int main() {
         runTest("RemoteCloseWithOutboundBacklog", testRemoteCloseWithOutboundBacklog);
         runTest("CallbackReentrantPost", testCallbackReentrantPost);
         runTest("CallbackSelfRemoval", testCallbackSelfRemoval);
+        runTest("DestroyDuringDispatch", testDestroyDuringDispatch);
         runTest("CallbackMutationDuringDispatch", testCallbackMutationDuringDispatch);
         runTest("StopDrainsAcceptedMessages", testStopDrainsAcceptedMessages);
         runTest("StopReturnsWhenPeerDoesNotRead", testStopReturnsWhenPeerDoesNotRead);
