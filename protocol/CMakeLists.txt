@@ -7,6 +7,7 @@ add_library(ciciprotocol INTERFACE
     assets.h
     call.h
     catalog.h
+    llm.h
     message.h
     obserror.h
     preview.h
